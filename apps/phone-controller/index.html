@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#07111f" />
+    <title>Motion Game Controller</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header>
+        <div>
+          <p class="eyebrow">MOTION GAME</p>
+          <h1>Phone controller</h1>
+        </div>
+        <span id="connection-badge" class="badge waiting">Starting…</span>
+      </header>
+
+      <section class="camera-card">
+        <div id="camera-stage" class="camera-stage">
+          <video id="camera" playsinline muted></video>
+          <canvas id="pose-overlay"></canvas>
+          <div id="camera-placeholder" class="camera-placeholder">
+            <strong>Camera is off</strong>
+            <span>Place the phone vertically with your full body visible.</span>
+          </div>
+          <div class="action-indicator">
+            <span>Detected</span>
+            <strong id="detected-action">NONE</strong>
+          </div>
+        </div>
+        <div class="calibration-panel">
+          <div class="progress-track"><div id="calibration-progress" class="progress-fill"></div></div>
+          <span id="calibration-message">Start the camera, then calibrate.</span>
+        </div>
+      </section>
+
+      <section class="controls-card">
+        <label for="room-code">Room code</label>
+        <div class="room-row">
+          <input id="room-code" inputmode="text" maxlength="6" value="MOVE01" autocomplete="off" />
+          <button id="connect-button" class="secondary" type="button">Reconnect</button>
+        </div>
+        <div class="button-grid">
+          <button id="camera-button" type="button">Start camera</button>
+          <button id="calibrate-button" class="secondary" type="button" disabled>Calibrate</button>
+        </div>
+      </section>
+
+      <section class="metrics-card" aria-label="Diagnostics">
+        <div><span>Camera</span><strong id="camera-fps">0 FPS</strong></div>
+        <div><span>Pose</span><strong id="inference-fps">0 FPS</strong></div>
+        <div><span>Confidence</span><strong id="pose-confidence">0%</strong></div>
+        <div><span>Latency</span><strong id="network-latency">—</strong></div>
+        <div><span>Calibration</span><strong id="calibration-state">Needed</strong></div>
+        <div><span>Gesture state</span><strong id="gesture-state">neutral</strong></div>
+      </section>
+
+      <details class="help-card">
+        <summary>Setup and movement tips</summary>
+        <ul>
+          <li>Keep your entire body, including ankles, visible.</li>
+          <li>Use even lighting and avoid backlighting.</li>
+          <li>Return to center after leaning before changing lanes again.</li>
+          <li>Recalibrate if the phone position changes.</li>
+        </ul>
+      </details>
+    </main>
+    <script>
+      window.addEventListener('error', function (event) {
+        var badge = document.getElementById('connection-badge');
+        if (badge) {
+          badge.textContent = 'App error: ' + (event.message || 'reload required');
+          badge.className = 'badge offline';
+        }
+      });
+      window.addEventListener('unhandledrejection', function (event) {
+        var badge = document.getElementById('connection-badge');
+        if (badge) {
+          var reason = event.reason && event.reason.message ? event.reason.message : 'startup failed';
+          badge.textContent = 'App error: ' + reason;
+          badge.className = 'badge offline';
+        }
+      });
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

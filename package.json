@@ -1,0 +1,27 @@
+{
+  "name": "motion-game",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,game,phone -c yellow,cyan,magenta \"npm:dev -w @motion-game/server\" \"npm:dev -w @motion-game/game-client\" \"npm:dev -w @motion-game/phone-controller\"",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "eslint .",
+    "check": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "latest",
+    "concurrently": "9.2.4",
+    "eslint": "latest",
+    "globals": "latest",
+    "typescript": "latest",
+    "typescript-eslint": "latest"
+  }
+}

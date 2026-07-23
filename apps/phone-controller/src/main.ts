@@ -1,0 +1,204 @@
+import { GestureEngine, StandingCalibrator, type CalibrationProfile, type PoseFrame } from '@motion-game/gesture-engine';
+import type { ActionType } from '@motion-game/shared-types';
+import { CameraController } from './camera/camera-controller.js';
+import { PhoneNetwork } from './network/phone-network.js';
+import type { BrowserPoseDetector } from './pose/pose-detector.js';
+import type { PoseRenderer } from './pose/pose-renderer.js';
+import { requireElement, setText } from './ui/dom.js';
+import './styles.css';
+
+const CALIBRATION_KEY = 'motion-game-calibration-v1';
+const video = requireElement<HTMLVideoElement>('camera');
+const canvas = requireElement<HTMLCanvasElement>('pose-overlay');
+const cameraButton = requireElement<HTMLButtonElement>('camera-button');
+const calibrateButton = requireElement<HTMLButtonElement>('calibrate-button');
+const connectButton = requireElement<HTMLButtonElement>('connect-button');
+const roomInput = requireElement<HTMLInputElement>('room-code');
+const placeholder = requireElement('camera-placeholder');
+const progress = requireElement('calibration-progress');
+const connectionBadge = requireElement('connection-badge');
+
+const camera = new CameraController(video);
+const calibrator = new StandingCalibrator();
+let detector: BrowserPoseDetector | null = null;
+let renderer: PoseRenderer | null = null;
+let profile = loadCalibration();
+let gestureEngine = profile ? new GestureEngine(profile) : null;
+let isCameraRunning = false;
+let isCalibrating = false;
+let lastVideoTime = -1;
+let inferenceFrames = 0;
+let inferenceWindowStarted = performance.now();
+let inferenceFps = 0;
+let cameraFps = 0;
+let poseConfidence = 0;
+let currentAction: ActionType | 'NONE' = 'NONE';
+let actionResetTimer = 0;
+let lastTelemetryAt = 0;
+
+const network = new PhoneNetwork({
+  onConnecting: () => {
+    connectionBadge.textContent = 'Connecting…';
+    connectionBadge.className = 'badge waiting';
+    connectButton.disabled = true;
+    connectButton.textContent = 'Connecting…';
+  },
+  onConnection: (connected) => {
+    connectionBadge.textContent = connected ? 'Relay connected' : 'Offline';
+    connectionBadge.className = `badge ${connected ? 'online' : 'offline'}`;
+    connectButton.disabled = false;
+    connectButton.textContent = connected ? 'Reconnect' : 'Connect';
+  },
+  onRoomState: (state) => {
+    connectionBadge.textContent = state.gameConnected ? 'Game paired' : 'Waiting for game';
+    connectionBadge.className = `badge ${state.gameConnected ? 'online' : 'waiting'}`;
+    connectButton.disabled = false;
+    connectButton.textContent = state.gameConnected ? 'Paired' : 'Reconnect';
+  },
+  onLatency: (latency) => setText('network-latency', `${Math.round(latency)} ms`),
+  onError: (message) => {
+    connectionBadge.textContent = message;
+    connectionBadge.className = 'badge offline';
+    connectButton.disabled = false;
+    connectButton.textContent = 'Retry';
+  },
+});
+
+cameraButton.addEventListener('click', async () => {
+  cameraButton.disabled = true;
+  cameraButton.textContent = 'Starting camera…';
+  try {
+    const [{ BrowserPoseDetector }, { PoseRenderer }] = await Promise.all([
+      import('./pose/pose-detector.js'),
+      import('./pose/pose-renderer.js'),
+    ]);
+    detector ??= new BrowserPoseDetector();
+    renderer ??= new PoseRenderer(canvas);
+    await camera.start();
+    isCameraRunning = true;
+    placeholder.hidden = true;
+    cameraButton.textContent = 'Loading pose model…';
+    setText('calibration-message', 'Camera active. Loading pose tracking…');
+    await detector.initialize();
+    calibrateButton.disabled = false;
+    cameraButton.textContent = 'Camera active';
+    requestAnimationFrame(loop);
+  } catch (error) {
+    cameraButton.disabled = false;
+    cameraButton.textContent = isCameraRunning ? 'Retry pose model' : 'Retry camera';
+    setText('calibration-message', error instanceof Error ? error.message : 'Could not start camera');
+  }
+});
+
+calibrateButton.addEventListener('click', () => {
+  calibrator.reset();
+  isCalibrating = true;
+  calibrateButton.disabled = true;
+  progress.style.width = '0%';
+  setText('calibration-state', 'Calibrating');
+});
+
+connectButton.addEventListener('click', () => {
+  network.connect(roomInput.value);
+});
+
+// Pairing is intentionally independent from camera and MediaPipe startup.
+// A failed or unsupported pose runtime must never leave the network controls dead.
+network.connect(roomInput.value);
+
+function loop(now: number): void {
+  if (!isCameraRunning) return;
+  if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.currentTime !== lastVideoTime) {
+    lastVideoTime = video.currentTime;
+    const stats = camera.markFrame(now);
+    cameraFps = stats.fps;
+    renderer?.resize(stats.width, stats.height);
+    setText('camera-fps', `${cameraFps.toFixed(0)} FPS`);
+  }
+
+  if (detector?.shouldDetect(now) && renderer && video.videoWidth > 0) {
+    const detection = detector.detect(video, now);
+    renderer.draw(detection.raw);
+    markInference(now);
+    if (detection.frame) handlePose(detection.frame);
+    else {
+      poseConfidence = 0;
+      setText('pose-confidence', '0%');
+      setText('gesture-state', 'no pose');
+    }
+  }
+
+  if (now - lastTelemetryAt >= 500) {
+    network.sendTelemetry({
+      cameraFps,
+      inferenceFps,
+      poseConfidence,
+      detectedAction: currentAction,
+      calibrated: Boolean(profile),
+    });
+    lastTelemetryAt = now;
+  }
+  requestAnimationFrame(loop);
+}
+
+function handlePose(frame: PoseFrame): void {
+  if (isCalibrating) {
+    const result = calibrator.add(frame);
+    progress.style.width = `${Math.round(result.progress * 100)}%`;
+    setText('calibration-message', result.message);
+    if (result.ready && result.profile) {
+      profile = result.profile;
+      localStorage.setItem(CALIBRATION_KEY, JSON.stringify(profile));
+      gestureEngine = new GestureEngine(profile);
+      isCalibrating = false;
+      calibrateButton.disabled = false;
+      setText('calibration-state', 'Ready');
+    }
+  }
+
+  if (!gestureEngine || isCalibrating) return;
+  const result = gestureEngine.update(frame);
+  poseConfidence = result.snapshot.confidence;
+  setText('pose-confidence', `${Math.round(poseConfidence * 100)}%`);
+  setText('gesture-state', result.snapshot.state);
+  for (const event of result.events) {
+    showAction(event.type);
+    network.sendAction(event.type, event.confidence);
+  }
+}
+
+function showAction(action: ActionType): void {
+  currentAction = action;
+  setText('detected-action', action.replaceAll('_', ' '));
+  window.clearTimeout(actionResetTimer);
+  actionResetTimer = window.setTimeout(() => {
+    currentAction = 'NONE';
+    setText('detected-action', 'NONE');
+  }, 700);
+}
+
+function markInference(now: number): void {
+  inferenceFrames += 1;
+  const elapsed = now - inferenceWindowStarted;
+  if (elapsed >= 1000) {
+    inferenceFps = (inferenceFrames * 1000) / elapsed;
+    inferenceFrames = 0;
+    inferenceWindowStarted = now;
+    setText('inference-fps', `${inferenceFps.toFixed(0)} FPS`);
+  }
+}
+
+function loadCalibration(): CalibrationProfile | null {
+  try {
+    const stored = localStorage.getItem(CALIBRATION_KEY);
+    if (!stored) return null;
+    const parsed = JSON.parse(stored) as CalibrationProfile;
+    if (typeof parsed.bodyScale !== 'number' || parsed.bodyScale <= 0) return null;
+    setText('calibration-state', 'Saved');
+    setText('calibration-message', 'Saved calibration loaded. Recalibrate if the phone moved.');
+    progress.style.width = '100%';
+    return parsed;
+  } catch {
+    return null;
+  }
+}

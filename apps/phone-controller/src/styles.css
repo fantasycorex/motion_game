@@ -1,0 +1,49 @@
+:root {
+  color: #eaf3ff;
+  background: #07111f;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100vh; background: radial-gradient(circle at 50% -10%, #153155, #07111f 45%); }
+button, input { font: inherit; }
+button { min-height: 48px; border: 0; border-radius: 12px; background: #43d9bd; color: #06131b; font-weight: 800; padding: 0 16px; }
+button.secondary { background: #1c314e; color: #eaf3ff; border: 1px solid #355273; }
+button:disabled { opacity: .48; }
+.app-shell { width: min(100%, 720px); margin: 0 auto; padding: max(18px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+h1 { font-size: 1.35rem; margin: 2px 0 0; }
+.eyebrow { color: #63f3da; letter-spacing: .16em; font-size: .7rem; font-weight: 900; margin: 0; }
+.badge { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 7px 10px; border-radius: 999px; font-size: .72rem; font-weight: 800; }
+.badge.offline { color: #ff9ca5; background: #3a1b29; }
+.badge.waiting { color: #ffd985; background: #3d3218; }
+.badge.online { color: #73f2ce; background: #10372f; }
+.camera-card, .controls-card, .metrics-card, .help-card { background: rgba(14, 29, 49, .86); border: 1px solid #213b5a; border-radius: 18px; overflow: hidden; box-shadow: 0 15px 35px rgba(0,0,0,.22); }
+.camera-stage { aspect-ratio: 3 / 4; max-height: 62vh; position: relative; overflow: hidden; background: #02070d; }
+.camera-stage video, .camera-stage canvas { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
+.camera-stage video { transform: scaleX(-1); }
+.camera-stage canvas { pointer-events: none; }
+.camera-placeholder { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 28px; color: #a9b9cc; gap: 8px; }
+.camera-placeholder[hidden] { display: none; }
+.camera-placeholder strong { color: white; font-size: 1.2rem; }
+.action-indicator { position: absolute; left: 12px; bottom: 12px; padding: 8px 12px; border-radius: 10px; background: rgba(4, 11, 19, .78); backdrop-filter: blur(8px); }
+.action-indicator span { display: block; color: #8ea3bb; font-size: .65rem; text-transform: uppercase; }
+.action-indicator strong { color: #65efd8; }
+.calibration-panel { padding: 12px 14px 14px; font-size: .78rem; color: #b7c7d8; }
+.progress-track { height: 6px; background: #15263b; border-radius: 99px; margin-bottom: 8px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0; background: #4de7c8; transition: width .12s linear; }
+.controls-card { padding: 16px; margin-top: 14px; }
+.controls-card label { display: block; color: #9eb1c6; font-size: .78rem; margin-bottom: 7px; }
+.room-row, .button-grid { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
+.button-grid { grid-template-columns: 1fr 1fr; margin-top: 10px; }
+input { min-width: 0; border-radius: 12px; border: 1px solid #355273; background: #091827; color: white; padding: 0 14px; text-transform: uppercase; font-weight: 800; letter-spacing: .1em; }
+.metrics-card { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: #213b5a; margin-top: 14px; }
+.metrics-card div { background: #0e1d31; padding: 12px; min-width: 0; }
+.metrics-card span, .metrics-card strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metrics-card span { color: #8097b0; font-size: .66rem; margin-bottom: 4px; }
+.metrics-card strong { font-size: .82rem; }
+.help-card { margin-top: 14px; padding: 14px 16px; color: #b7c7d8; }
+.help-card summary { color: white; font-weight: 700; }
+.help-card li { margin: 8px 0; }
+@media (orientation: landscape) and (max-height: 600px) { .camera-stage { max-height: 55vh; aspect-ratio: 4 / 3; } }

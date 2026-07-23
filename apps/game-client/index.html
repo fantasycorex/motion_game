@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#050b14" />
+    <title>Motion Game Prototype</title>
+  </head>
+  <body>
+    <div id="game-root"></div>
+    <aside class="hud">
+      <div class="hud-header">
+        <div><span class="eyebrow">MOTION GAME</span><h1>Tracking prototype</h1></div>
+        <span id="connection-status" class="status offline">Offline</span>
+      </div>
+      <div class="pairing">
+        <label for="room-code">Pairing room</label>
+        <div><input id="room-code" maxlength="6" value="MOVE01" /><button id="connect-button">Connect</button></div>
+      </div>
+      <div class="metrics">
+        <div><span>Camera FPS</span><strong id="camera-fps">—</strong></div>
+        <div><span>Pose FPS</span><strong id="pose-fps">—</strong></div>
+        <div><span>Confidence</span><strong id="pose-confidence">—</strong></div>
+        <div><span>Latency</span><strong id="network-latency">—</strong></div>
+        <div><span>Detected</span><strong id="detected-action">NONE</strong></div>
+        <div><span>Player</span><strong id="player-state">standing · lane 2</strong></div>
+        <div><span>Score</span><strong id="score">0</strong></div>
+        <div><span>Distance</span><strong id="distance">0 m</strong></div>
+        <div><span>Collected</span><strong id="last-pickup">—</strong></div>
+      </div>
+      <p id="connection-help" class="help">Use the same room code on the phone controller.</p>
+      <p id="controller-url" class="controller-url">Loading phone address…</p>
+    </aside>
+    <div class="keyboard-help">Keyboard fallback: <kbd>←</kbd> <kbd>→</kbd> lanes · <kbd>Space</kbd> jump · <kbd>C</kbd> crouch</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
