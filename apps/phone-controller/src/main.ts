@@ -35,6 +35,7 @@ let poseConfidence = 0;
 let currentAction: ActionType | 'NONE' = 'NONE';
 let actionResetTimer = 0;
 let lastTelemetryAt = 0;
+let lastPointerAt = 0;
 
 const network = new PhoneNetwork({
   onConnecting: () => {
@@ -142,6 +143,32 @@ function loop(now: number): void {
 }
 
 function handlePose(frame: PoseFrame): void {
+  const leftShoulder = frame.landmarks[11];
+  const rightShoulder = frame.landmarks[12];
+  const leftWrist = frame.landmarks[15];
+  const rightWrist = frame.landmarks[16];
+  if (rightWrist && frame.timestamp - lastPointerAt >= 50) {
+    const menuPose = Boolean(
+      leftShoulder &&
+      rightShoulder &&
+      leftWrist &&
+      leftShoulder.visibility >= 0.55 &&
+      rightShoulder.visibility >= 0.55 &&
+      leftWrist.visibility >= 0.55 &&
+      rightWrist.visibility >= 0.55 &&
+      leftWrist.y < leftShoulder.y - 0.025 &&
+      rightWrist.y < rightShoulder.y - 0.025,
+    );
+    network.sendPointer({
+      // Phone preview is mirrored, so mirror X for direct hand-to-cursor movement.
+      x: Math.max(0, Math.min(1, 1 - rightWrist.x)),
+      y: Math.max(0, Math.min(1, rightWrist.y)),
+      confidence: Math.max(0, Math.min(1, rightWrist.visibility)),
+      menuPose,
+    });
+    lastPointerAt = frame.timestamp;
+  }
+
   if (isCalibrating) {
     const result = calibrator.add(frame);
     progress.style.width = `${Math.round(result.progress * 100)}%`;

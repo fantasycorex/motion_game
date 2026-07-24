@@ -2,6 +2,7 @@ import {
   PROTOCOL_VERSION,
   type ActionEvent,
   type ClientToServerEvents,
+  type MotionPointer,
   type PhoneTelemetry,
   type RoomState,
   type ServerToClientEvents,
@@ -13,6 +14,7 @@ export interface GameNetworkCallbacks {
   onRoomState: (state: RoomState) => void;
   onAction: (event: ActionEvent) => void;
   onTelemetry: (telemetry: PhoneTelemetry) => void;
+  onPointer: (pointer: MotionPointer) => void;
   onLatency: (latencyMs: number) => void;
   onError: (message: string) => void;
 }
@@ -41,6 +43,7 @@ export class GameNetwork {
     this.socket.on('room:state', callbacks.onRoomState);
     this.socket.on('action:received', callbacks.onAction);
     this.socket.on('telemetry:received', callbacks.onTelemetry);
+    this.socket.on('pointer:received', callbacks.onPointer);
     this.socket.on('latency:pong', (message) => callbacks.onLatency(Math.max(0, performance.now() - message.sentAt)));
   }
 

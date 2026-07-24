@@ -1,9 +1,13 @@
 import * as THREE from 'three';
 
 const LANE_POSITIONS = [-2.4, 0, 2.4] as const;
-const COLLECTIBLE_COUNT = 24;
+const COIN_COUNT = 24;
+const STAR_SPAWN_MIN_SECONDS = 8;
+const STAR_SPAWN_MAX_SECONDS = 15;
+const CAKE_SPAWN_MIN_SECONDS = 20;
+const CAKE_SPAWN_MAX_SECONDS = 32;
 
-type CollectibleType = 'coin' | 'star';
+export type CollectibleType = 'coin' | 'star' | 'multi-coin' | 'cake';
 
 interface Collectible {
   object: THREE.Object3D;
@@ -20,8 +24,12 @@ export interface CollectionEvent {
 
 export class CollectibleManager {
   readonly object = new THREE.Group();
-  private readonly items: Collectible[] = [];
+  private readonly coins: Collectible[] = [];
+  private readonly star: Collectible;
+  private readonly cake: Collectible;
   private nextSpawnZ = -8;
+  private nextStarSpawnAt = 0;
+  private nextCakeSpawnAt = 0;
   private score = 0;
   private randomState = 0x5eed1234;
 
@@ -44,61 +52,176 @@ export class CollectibleManager {
       side: THREE.DoubleSide,
     });
 
-    for (let index = 0; index < COLLECTIBLE_COUNT; index += 1) {
-      const type: CollectibleType = index % 5 === 4 ? 'star' : 'coin';
-      const mesh = new THREE.Mesh(
-        type === 'coin' ? coinGeometry : starGeometry,
-        type === 'coin' ? coinMaterial : starMaterial,
-      );
+    for (let index = 0; index < COIN_COUNT; index += 1) {
+      const mesh = new THREE.Mesh(coinGeometry, coinMaterial);
       mesh.castShadow = true;
       const item: Collectible = {
         object: mesh,
-        type,
-        baseY: type === 'star' ? 1.75 : 1.05,
+        type: 'coin',
+        baseY: 1.05,
         phase: index * 0.63,
       };
-      this.placeAhead(item);
-      this.items.push(item);
+      this.placeCoinAhead(item);
+      this.coins.push(item);
       this.object.add(mesh);
     }
+
+    const starMesh = new THREE.Mesh(starGeometry, starMaterial);
+    starMesh.visible = false;
+    starMesh.scale.setScalar(1.18);
+    this.star = {
+      object: starMesh,
+      type: 'star',
+      baseY: 1.75,
+      phase: 0.4,
+    };
+    this.object.add(starMesh);
+    this.scheduleNextStar(0);
+
+    const cakeObject = createCake();
+    cakeObject.visible = false;
+    this.cake = {
+      object: cakeObject,
+      type: 'cake',
+      baseY: 0.72,
+      phase: 1.2,
+    };
+    this.object.add(cakeObject);
+    this.scheduleNextCake(0);
   }
 
   update(
     playerPosition: THREE.Vector3,
     elapsedSeconds: number,
+    deltaSeconds: number,
+    coinVacuumRadius: number,
     onCollect: (event: CollectionEvent) => void,
   ): void {
-    for (const item of this.items) {
-      item.object.rotation.y += item.type === 'coin' ? 0.075 : 0.045;
-      item.object.rotation.z = item.type === 'star' ? Math.sin(elapsedSeconds * 1.8 + item.phase) * 0.18 : 0;
+    for (const item of this.coins) {
+      item.object.rotation.y += 0.075;
       item.object.position.y = item.baseY + Math.sin(elapsedSeconds * 3 + item.phase) * 0.12;
 
       if (item.object.position.z > playerPosition.z + 9) {
-        this.placeAhead(item);
+        this.placeCoinAhead(item);
         continue;
       }
 
-      const playerCenterY = playerPosition.y + 0.9;
-      const closeEnough =
-        Math.abs(item.object.position.x - playerPosition.x) < 0.72 &&
-        Math.abs(item.object.position.z - playerPosition.z) < 0.8 &&
-        Math.abs(item.object.position.y - playerCenterY) < 0.95;
-      if (!closeEnough) continue;
+      const vacuumDistance = Math.hypot(
+        item.object.position.x - playerPosition.x,
+        item.object.position.z - playerPosition.z,
+      );
+      if (coinVacuumRadius > 0 && vacuumDistance < coinVacuumRadius) {
+        const pull = 1 - Math.exp(-10 * deltaSeconds);
+        item.object.position.x = THREE.MathUtils.lerp(item.object.position.x, playerPosition.x, pull);
+        item.object.position.y = THREE.MathUtils.lerp(item.object.position.y, playerPosition.y + 0.9, pull);
+        item.object.position.z = THREE.MathUtils.lerp(item.object.position.z, playerPosition.z, pull);
+      }
 
-      const points = item.type === 'star' ? 3 : 1;
-      this.score += points;
-      onCollect({ type: item.type, points, score: this.score });
-      this.placeAhead(item);
+      if (!this.isCollected(item, playerPosition)) continue;
+
+      this.score += 1;
+      onCollect({ type: 'coin', points: 1, score: this.score });
+      this.placeCoinAhead(item);
+    }
+
+    if (!this.star.object.visible) {
+      if (elapsedSeconds >= this.nextStarSpawnAt) this.spawnStar(playerPosition.z, elapsedSeconds);
+    } else {
+      this.star.object.rotation.y += 0.085;
+      this.star.object.rotation.z = Math.sin(elapsedSeconds * 2.4 + this.star.phase) * 0.2;
+      this.star.object.position.y =
+        this.star.baseY + Math.sin(elapsedSeconds * 4 + this.star.phase) * 0.18;
+
+      if (this.star.object.position.z > playerPosition.z + 9) {
+        this.star.object.visible = false;
+      } else if (this.isCollected(this.star, playerPosition)) {
+        this.score += 3;
+        onCollect({ type: 'star', points: 3, score: this.score });
+        this.star.object.visible = false;
+      }
+    }
+
+    if (!this.cake.object.visible) {
+      if (elapsedSeconds >= this.nextCakeSpawnAt) this.spawnCake(playerPosition.z, elapsedSeconds);
+    } else {
+      this.cake.object.rotation.y += 0.045;
+      this.cake.object.rotation.z =
+        Math.sin(elapsedSeconds * 1.8 + this.cake.phase) * 0.06;
+      this.cake.object.position.y =
+        this.cake.baseY + Math.sin(elapsedSeconds * 3 + this.cake.phase) * 0.1;
+
+      if (this.cake.object.position.z > playerPosition.z + 9) {
+        this.cake.object.visible = false;
+      } else if (this.isCollected(this.cake, playerPosition)) {
+        this.score += 5;
+        onCollect({ type: 'cake', points: 5, score: this.score });
+        this.cake.object.visible = false;
+      }
     }
   }
 
-  private placeAhead(item: Collectible): void {
+  awardMultiCoin(points: number): CollectionEvent {
+    this.score += points;
+    return { type: 'multi-coin', points, score: this.score };
+  }
+
+  private placeCoinAhead(item: Collectible): void {
     this.nextSpawnZ -= 4.2 + this.random() * 3.8;
     const laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
     item.object.position.set(
       LANE_POSITIONS[laneIndex] ?? 0,
       item.baseY,
       this.nextSpawnZ,
+    );
+  }
+
+  private spawnStar(playerZ: number, elapsedSeconds: number): void {
+    const laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
+    this.star.object.position.set(
+      LANE_POSITIONS[laneIndex] ?? 0,
+      this.star.baseY,
+      playerZ - 16 - this.random() * 4,
+    );
+    this.star.object.visible = true;
+    this.scheduleNextStar(elapsedSeconds);
+  }
+
+  private scheduleNextStar(elapsedSeconds: number): void {
+    const delay = THREE.MathUtils.lerp(
+      STAR_SPAWN_MIN_SECONDS,
+      STAR_SPAWN_MAX_SECONDS,
+      this.random(),
+    );
+    this.nextStarSpawnAt = elapsedSeconds + delay;
+  }
+
+  private spawnCake(playerZ: number, elapsedSeconds: number): void {
+    const laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
+    this.cake.object.position.set(
+      LANE_POSITIONS[laneIndex] ?? 0,
+      this.cake.baseY,
+      playerZ - 18 - this.random() * 7,
+    );
+    this.cake.object.visible = true;
+    this.scheduleNextCake(elapsedSeconds);
+  }
+
+  private scheduleNextCake(elapsedSeconds: number): void {
+    const delay = THREE.MathUtils.lerp(
+      CAKE_SPAWN_MIN_SECONDS,
+      CAKE_SPAWN_MAX_SECONDS,
+      this.random(),
+    );
+    this.nextCakeSpawnAt = elapsedSeconds + delay;
+  }
+
+  private isCollected(item: Collectible, playerPosition: THREE.Vector3): boolean {
+    const playerCenterY = playerPosition.y + 0.9;
+    const verticalRange = item.type === 'star' ? 1.15 : item.type === 'cake' ? 1.1 : 0.95;
+    return (
+      Math.abs(item.object.position.x - playerPosition.x) < 0.72 &&
+      Math.abs(item.object.position.z - playerPosition.z) < 0.8 &&
+      Math.abs(item.object.position.y - playerCenterY) < verticalRange
     );
   }
 
@@ -120,4 +243,42 @@ function createStarGeometry(): THREE.ShapeGeometry {
   }
   shape.closePath();
   return new THREE.ShapeGeometry(shape);
+}
+
+function createCake(): THREE.Group {
+  const cake = new THREE.Group();
+  const baseMaterial = new THREE.MeshStandardMaterial({
+    color: 0xf4b47d,
+    roughness: 0.72,
+  });
+  const frostingMaterial = new THREE.MeshStandardMaterial({
+    color: 0xff8fbd,
+    emissive: 0x5a102e,
+    emissiveIntensity: 0.24,
+    roughness: 0.6,
+  });
+  const creamMaterial = new THREE.MeshStandardMaterial({
+    color: 0xfff4d8,
+    roughness: 0.72,
+  });
+  const cherryMaterial = new THREE.MeshStandardMaterial({
+    color: 0xff385f,
+    emissive: 0x4c0714,
+    emissiveIntensity: 0.36,
+    roughness: 0.45,
+  });
+
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.52, 0.36, 16), baseMaterial);
+  const frosting = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.51, 0.49, 0.2, 16),
+    frostingMaterial,
+  );
+  frosting.position.y = 0.27;
+  const cream = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.08, 6, 18), creamMaterial);
+  cream.rotation.x = Math.PI / 2;
+  cream.position.y = 0.4;
+  const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), cherryMaterial);
+  cherry.position.y = 0.55;
+  cake.add(base, frosting, cream, cherry);
+  return cake;
 }

@@ -29,6 +29,22 @@ npm install
 npm run dev
 ```
 
+### Double-click launcher (Windows)
+
+For normal play, no terminal is required:
+
+1. Double-click **`Start Kawan Ceria Sofea.cmd`** in the project folder.
+2. The launcher checks Node.js, installs dependencies on the first run, starts all
+   three local services, waits until the game is ready, and opens it in the
+   default browser.
+3. Open the Phone URL shown by the launcher on a phone connected to the same
+   Wi-Fi network.
+4. When finished, double-click **`Stop Kawan Ceria Sofea.cmd`**.
+
+The services keep running if the small launcher window is closed. Runtime logs
+are saved as `.motion-game-launcher.log` and
+`.motion-game-launcher-error.log` in the project folder.
+
 The command starts:
 
 - Desktop game: `http://localhost:5183`

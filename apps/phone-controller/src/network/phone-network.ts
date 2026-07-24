@@ -2,6 +2,7 @@ import {
   PROTOCOL_VERSION,
   type ActionType,
   type ClientToServerEvents,
+  type MotionPointer,
   type PhoneTelemetry,
   type RoomState,
   type ServerToClientEvents,
@@ -81,6 +82,15 @@ export class PhoneNetwork {
     if (!this.socket.connected) return;
     this.socket.emit('telemetry:send', {
       ...telemetry,
+      protocolVersion: PROTOCOL_VERSION,
+      clientTime: Date.now(),
+    });
+  }
+
+  sendPointer(pointer: Omit<MotionPointer, 'protocolVersion' | 'clientTime'>): void {
+    if (!this.socket.connected) return;
+    this.socket.emit('pointer:send', {
+      ...pointer,
       protocolVersion: PROTOCOL_VERSION,
       clientTime: Date.now(),
     });

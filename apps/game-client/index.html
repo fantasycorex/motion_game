@@ -4,14 +4,88 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#050b14" />
-    <title>Motion Game Prototype</title>
+    <title>Kawan Ceria Sofea</title>
   </head>
-  <body>
+  <body class="game-not-started">
     <div id="game-root"></div>
-    <aside class="hud">
+    <section id="start-screen" class="start-screen" aria-labelledby="start-title">
+      <div id="menu-layout" class="menu-layout">
+      <div class="start-card">
+        <div id="start-intro" class="start-intro">
+          <span class="start-kicker">MOTION ADVENTURE</span>
+          <h1 id="start-title">Kawan Ceria Sofea</h1>
+          <p>Move together, collect surprises, and race through a cheerful endless world.</p>
+          <button id="start-button" class="start-button" type="button">Start adventure</button>
+        </div>
+        <div id="pet-selection" class="pet-selection" hidden>
+          <span class="start-kicker">CHOOSE YOUR RUNNER</span>
+          <h2>Pick one pet</h2>
+          <div class="pet-grid" role="list" aria-label="Playable pets">
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-cat.glb" data-pet-name="Cat"><span>🐱</span><strong>Cat</strong></button>
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-dog.glb" data-pet-name="Dog"><span>🐶</span><strong>Dog</strong></button>
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-penguin.glb" data-pet-name="Penguin"><span>🐧</span><strong>Penguin</strong></button>
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-tiger.glb" data-pet-name="Tiger"><span>🐯</span><strong>Tiger</strong></button>
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-elephant.glb" data-pet-name="Elephant"><span>🐘</span><strong>Elephant</strong></button>
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-lion.glb" data-pet-name="Lion"><span>🦁</span><strong>Lion</strong></button>
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-cow.glb" data-pet-name="Cow"><span>🐮</span><strong>Cow</strong></button>
+            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-fox.glb" data-pet-name="Fox"><span>🦊</span><strong>Fox</strong></button>
+          </div>
+          <p id="pet-load-status" class="pet-load-status" aria-live="polite">Every pet has identical moves and powers.</p>
+        </div>
+      </div>
+      <div id="start-setup-slot" class="start-setup-slot">
+        <p class="setup-guide"><strong>Early setup</strong><span>Pair phone and check motion tracking before starting.</span></p>
+      </div>
+      </div>
+    </section>
+    <section id="countdown-screen" class="countdown-screen" aria-hidden="true" aria-live="assertive">
+      <span id="countdown-value">3</span>
+      <small>GET READY</small>
+    </section>
+    <section id="pause-screen" class="pause-screen" aria-hidden="true">
+      <div>
+        <span>GAME PAUSED</span>
+        <h2>Catch your breath</h2>
+        <div class="pause-actions">
+          <button id="resume-button" type="button">Resume run</button>
+          <button id="main-menu-button" class="secondary-button" type="button">Return to main menu</button>
+        </div>
+      </div>
+    </section>
+    <div id="turbo-screen" class="turbo-screen" aria-hidden="true"></div>
+    <div id="big-screen" class="big-screen" aria-hidden="true"></div>
+    <div id="impact-screen" class="impact-screen" aria-hidden="true"></div>
+    <section class="collectible-hud" aria-label="Collected items" aria-live="polite">
+      <div id="coin-counter" class="collectible-counter coin-counter">
+        <span class="collectible-icon coin-icon" aria-hidden="true"></span>
+        <span class="counter-copy"><small>COINS</small><strong id="coin-count">0</strong></span>
+      </div>
+      <div id="star-counter" class="collectible-counter star-counter">
+        <span class="collectible-icon star-icon" aria-hidden="true"></span>
+        <span class="counter-copy"><small>STARS</small><strong id="star-count">0</strong></span>
+      </div>
+      <button id="audio-toggle" class="audio-toggle" type="button" aria-label="Mute game audio" title="Mute game audio">♫</button>
+      <button id="pause-button" class="pause-button" type="button" aria-label="Pause game" title="Pause game" disabled>Ⅱ</button>
+    </section>
+    <section id="turbo-status" class="turbo-status" aria-hidden="true" aria-live="polite">
+      <div class="turbo-title"><span>★ TURBO</span><strong id="turbo-time">6.0s</strong></div>
+      <div class="turbo-meter"><i id="turbo-fill"></i></div>
+    </section>
+    <section id="big-status" class="big-status" aria-hidden="true" aria-live="polite">
+      <div class="big-title"><span>🍰 BIG MODE</span><strong id="big-time">15.0s</strong></div>
+      <div class="big-meter"><i id="big-fill"></i></div>
+    </section>
+    <section id="slowdown-status" class="slowdown-status" aria-hidden="true" aria-live="polite">
+      <div class="slowdown-title"><span>⚠ MOMENTUM LOST</span><strong id="slowdown-time">1.5s</strong></div>
+      <div class="slowdown-meter"><i id="slowdown-fill"></i></div>
+    </section>
+    <aside id="main-hud" class="hud">
       <div class="hud-header">
-        <div><span class="eyebrow">MOTION GAME</span><h1>Tracking prototype</h1></div>
-        <span id="connection-status" class="status offline">Offline</span>
+        <div><span class="eyebrow">KAWAN CERIA SOFEA</span><h1>Motion setup</h1></div>
+        <div class="hud-header-actions">
+          <span id="connection-status" class="status offline">Offline</span>
+          <button id="hud-toggle" class="panel-toggle" type="button" aria-controls="main-hud" aria-expanded="true" aria-label="Hide game menu" title="Hide game menu">&lsaquo;</button>
+        </div>
       </div>
       <div class="pairing">
         <label for="room-code">Pairing room</label>
@@ -31,7 +105,10 @@
       <p id="connection-help" class="help">Use the same room code on the phone controller.</p>
       <p id="controller-url" class="controller-url">Loading phone address…</p>
     </aside>
-    <div class="keyboard-help">Keyboard fallback: <kbd>←</kbd> <kbd>→</kbd> lanes · <kbd>Space</kbd> jump · <kbd>C</kbd> crouch</div>
+    <div id="keyboard-help" class="keyboard-help">
+      <div class="keyboard-content">Keyboard fallback: <kbd>←</kbd> <kbd>→</kbd> lanes · <kbd>↑</kbd> / <kbd>Space</kbd> jump · <kbd>C</kbd> crouch</div>
+      <button id="keyboard-toggle" class="panel-toggle keyboard-toggle" type="button" aria-controls="keyboard-help" aria-expanded="true" aria-label="Hide keyboard controls" title="Hide keyboard controls">&times;</button>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

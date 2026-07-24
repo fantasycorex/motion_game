@@ -1,6 +1,7 @@
 import {
   PROTOCOL_VERSION,
   isActionEvent,
+  isMotionPointer,
   isPhoneTelemetry,
   normalizeRoomCode,
   type ClientToServerEvents,
@@ -70,6 +71,13 @@ export function setupSocketServer(io: MotionServer): void {
       if (!roomCode || role !== 'phone' || !isPhoneTelemetry(telemetry)) return;
       if (!limiter.allows(`${socket.id}:telemetry`, 5)) return;
       socket.to(roomCode).emit('telemetry:received', telemetry);
+    });
+
+    socket.on('pointer:send', (pointer) => {
+      const { roomCode, role } = socket.data;
+      if (!roomCode || role !== 'phone' || !isMotionPointer(pointer)) return;
+      if (!limiter.allows(`${socket.id}:pointer`, 30)) return;
+      socket.to(roomCode).emit('pointer:received', pointer);
     });
 
     socket.on('latency:ping', (message) => {

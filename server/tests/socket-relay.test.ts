@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe('Socket.IO motion relay', () => {
-  it('pairs a phone and game and relays a semantic action', async () => {
+  it('pairs a phone and game and relays actions plus right-hand pointer data', async () => {
     const { httpServer, io } = createMotionServer();
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
     const port = (httpServer.address() as AddressInfo).port;
@@ -39,6 +39,21 @@ describe('Socket.IO motion relay', () => {
         confidence: 0.94,
       });
       await expect(received).resolves.toBe('JUMP');
+
+      const pointerReceived = new Promise<{ x: number; y: number; menuPose: boolean }>((resolve) => {
+        game.once('pointer:received', (pointer) =>
+          resolve({ x: pointer.x, y: pointer.y, menuPose: pointer.menuPose }),
+        );
+      });
+      phone.emit('pointer:send', {
+        protocolVersion: PROTOCOL_VERSION,
+        x: 0.72,
+        y: 0.34,
+        confidence: 0.91,
+        menuPose: true,
+        clientTime: Date.now(),
+      });
+      await expect(pointerReceived).resolves.toEqual({ x: 0.72, y: 0.34, menuPose: true });
     } finally {
       phone.close();
       game.close();

@@ -29,6 +29,15 @@ export interface PhoneTelemetry {
   clientTime: number;
 }
 
+export interface MotionPointer {
+  protocolVersion: typeof PROTOCOL_VERSION;
+  x: number;
+  y: number;
+  confidence: number;
+  menuPose: boolean;
+  clientTime: number;
+}
+
 export interface RoomJoinRequest {
   protocolVersion: typeof PROTOCOL_VERSION;
   roomCode: string;
@@ -56,6 +65,7 @@ export interface ServerToClientEvents {
   'room:state': (state: RoomState) => void;
   'action:received': (event: ActionEvent) => void;
   'telemetry:received': (telemetry: PhoneTelemetry) => void;
+  'pointer:received': (pointer: MotionPointer) => void;
   'latency:pong': (message: PingMessage) => void;
 }
 
@@ -63,6 +73,7 @@ export interface ClientToServerEvents {
   'room:join': (request: RoomJoinRequest, callback: (result: JoinResult) => void) => void;
   'action:send': (event: ActionEvent) => void;
   'telemetry:send': (telemetry: PhoneTelemetry) => void;
+  'pointer:send': (pointer: MotionPointer) => void;
   'latency:ping': (message: PingMessage) => void;
 }
 
@@ -96,6 +107,25 @@ export function isPhoneTelemetry(value: unknown): value is PhoneTelemetry {
     typeof candidate.detectedAction === 'string' &&
     (candidate.detectedAction === 'NONE' || ACTION_TYPES.includes(candidate.detectedAction as ActionType)) &&
     typeof candidate.calibrated === 'boolean' &&
+    typeof candidate.clientTime === 'number'
+  );
+}
+
+export function isMotionPointer(value: unknown): value is MotionPointer {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<MotionPointer>;
+  return (
+    candidate.protocolVersion === PROTOCOL_VERSION &&
+    typeof candidate.x === 'number' &&
+    candidate.x >= 0 &&
+    candidate.x <= 1 &&
+    typeof candidate.y === 'number' &&
+    candidate.y >= 0 &&
+    candidate.y <= 1 &&
+    typeof candidate.confidence === 'number' &&
+    candidate.confidence >= 0 &&
+    candidate.confidence <= 1 &&
+    typeof candidate.menuPose === 'boolean' &&
     typeof candidate.clientTime === 'number'
   );
 }

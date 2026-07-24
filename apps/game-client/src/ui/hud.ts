@@ -1,4 +1,5 @@
 import type { ActionType, PhoneTelemetry, RoomState } from '@motion-game/shared-types';
+import type { CollectibleType } from '../game/collectible-manager.js';
 
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -7,6 +8,55 @@ function element(id: string): HTMLElement {
 }
 
 export class Hud {
+  private readonly collectionCounts = { coin: 0, star: 0 };
+  private displayedTurboTenths = -1;
+  private displayedSlowdownTenths = -1;
+  private displayedBigTenths = -1;
+
+  constructor() {
+    this.bindPanelToggle('main-hud', 'hud-toggle', 'motion-game:menu-hidden', {
+      hideLabel: 'Hide game menu',
+      showLabel: 'Show game menu',
+      hideGlyph: '‹',
+      showGlyph: '›',
+    });
+    this.bindPanelToggle('keyboard-help', 'keyboard-toggle', 'motion-game:controls-hidden', {
+      hideLabel: 'Hide keyboard controls',
+      showLabel: 'Show keyboard controls',
+      hideGlyph: '×',
+      showGlyph: '⌨',
+    });
+  }
+
+  bindAudioToggle(toggle: () => boolean, initiallyMuted: boolean): void {
+    const button = element('audio-toggle') as HTMLButtonElement;
+    this.setAudioMuted(initiallyMuted);
+    button.addEventListener('click', () => this.setAudioMuted(toggle()));
+  }
+
+  private bindPanelToggle(
+    panelId: string,
+    toggleId: string,
+    storageKey: string,
+    labels: { hideLabel: string; showLabel: string; hideGlyph: string; showGlyph: string },
+  ): void {
+    const panel = element(panelId);
+    const toggle = element(toggleId) as HTMLButtonElement;
+
+    const setCollapsed = (collapsed: boolean): void => {
+      panel.classList.toggle('is-collapsed', collapsed);
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      const label = collapsed ? labels.showLabel : labels.hideLabel;
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
+      toggle.textContent = collapsed ? labels.showGlyph : labels.hideGlyph;
+      localStorage.setItem(storageKey, String(collapsed));
+    };
+
+    setCollapsed(localStorage.getItem(storageKey) === 'true');
+    toggle.addEventListener('click', () => setCollapsed(!panel.classList.contains('is-collapsed')));
+  }
+
   setRelayConnected(connected: boolean): void {
     const status = element('connection-status');
     status.textContent = connected ? 'Relay connected' : 'Offline';
@@ -41,13 +91,92 @@ export class Hud {
     element('player-state').textContent = state;
   }
 
-  setCollection(type: 'coin' | 'star', points: number, score: number): void {
+  setCollection(type: CollectibleType, points: number, score: number): void {
     element('score').textContent = String(score);
     element('last-pickup').textContent = `${type.toUpperCase()} +${points}`;
+    if (type === 'cake') return;
+    const counterType = type === 'star' ? 'star' : 'coin';
+    this.collectionCounts[counterType] += type === 'multi-coin' ? points : 1;
+    element(`${counterType}-count`).textContent = String(this.collectionCounts[counterType]);
+    const card = element(`${counterType}-counter`);
+    card.classList.remove('pickup-bump');
+    void card.offsetWidth;
+    card.classList.add('pickup-bump');
   }
 
   setDistance(distance: number): void {
     element('distance').textContent = `${distance} m`;
+  }
+
+  resetGameState(): void {
+    this.collectionCounts.coin = 0;
+    this.collectionCounts.star = 0;
+    element('coin-count').textContent = '0';
+    element('star-count').textContent = '0';
+    element('score').textContent = '0';
+    element('distance').textContent = '0 m';
+    element('last-pickup').textContent = '—';
+    element('player-state').textContent = 'standing · lane 2';
+    this.displayedTurboTenths = -1;
+    this.displayedSlowdownTenths = -1;
+    this.displayedBigTenths = -1;
+    this.setTurbo(0);
+    this.setSlowdown(0);
+    this.setBig(0);
+    this.setBigWarning(false);
+  }
+
+  setTurbo(secondsRemaining: number): void {
+    const active = secondsRemaining > 0;
+    const tenths = active ? Math.ceil(secondsRemaining * 10) : 0;
+    if (tenths === this.displayedTurboTenths) return;
+    this.displayedTurboTenths = tenths;
+    const status = element('turbo-status');
+    status.classList.toggle('is-active', active);
+    status.setAttribute('aria-hidden', String(!active));
+    element('turbo-time').textContent = `${(tenths / 10).toFixed(1)}s`;
+    (element('turbo-fill') as HTMLElement).style.width =
+      `${toPercent(secondsRemaining / 6)}%`;
+    element('turbo-screen').classList.toggle('is-active', active);
+  }
+
+  setSlowdown(secondsRemaining: number): void {
+    const active = secondsRemaining > 0;
+    const tenths = active ? Math.ceil(secondsRemaining * 10) : 0;
+    if (tenths === this.displayedSlowdownTenths) return;
+    this.displayedSlowdownTenths = tenths;
+    const status = element('slowdown-status');
+    status.classList.toggle('is-active', active);
+    status.setAttribute('aria-hidden', String(!active));
+    element('slowdown-time').textContent = `${(tenths / 10).toFixed(1)}s`;
+    (element('slowdown-fill') as HTMLElement).style.width =
+      `${toPercent(secondsRemaining / 1.5)}%`;
+  }
+
+  setBig(secondsRemaining: number): void {
+    const active = secondsRemaining > 0;
+    const tenths = active ? Math.ceil(secondsRemaining * 10) : 0;
+    if (tenths === this.displayedBigTenths) return;
+    this.displayedBigTenths = tenths;
+    const status = element('big-status');
+    status.classList.toggle('is-active', active);
+    status.setAttribute('aria-hidden', String(!active));
+    element('big-time').textContent = `${(tenths / 10).toFixed(1)}s`;
+    (element('big-fill') as HTMLElement).style.width =
+      `${toPercent(secondsRemaining / 15)}%`;
+    element('big-screen').classList.toggle('is-active', active);
+  }
+
+  setBigWarning(warning: boolean): void {
+    element('big-status').classList.toggle('is-warning', warning);
+    element('big-screen').classList.toggle('is-warning', warning);
+  }
+
+  flashImpact(): void {
+    const screen = element('impact-screen');
+    screen.classList.remove('is-active');
+    void screen.offsetWidth;
+    screen.classList.add('is-active');
   }
 
   setControllerUrls(urls: string[]): void {
@@ -61,4 +190,16 @@ export class Hud {
     status.textContent = message;
     status.className = 'status offline';
   }
+
+  private setAudioMuted(muted: boolean): void {
+    const button = element('audio-toggle');
+    button.textContent = muted ? '🔇' : '♫';
+    button.setAttribute('aria-label', muted ? 'Enable game audio' : 'Mute game audio');
+    button.title = muted ? 'Enable game audio' : 'Mute game audio';
+    button.classList.toggle('is-muted', muted);
+  }
+}
+
+function toPercent(value: number): number {
+  return Math.round(Math.max(0, Math.min(1, value)) * 1000) / 10;
 }

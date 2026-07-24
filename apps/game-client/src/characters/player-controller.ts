@@ -1,19 +1,47 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { ActionType } from '@motion-game/shared-types';
 
 const LANE_POSITIONS = [-2.4, 0, 2.4] as const;
-const FORWARD_SPEED = 3.6;
+const FORWARD_SPEED = 7.2;
+const TURBO_MULTIPLIER = 1.875;
+const TURBO_DURATION_SECONDS = 6;
+const SLOWDOWN_MULTIPLIER = 0.5;
+const SLOWDOWN_DURATION_SECONDS = 1.5;
+const HIT_SPIN_DURATION_SECONDS = 0.9;
+const BIG_DURATION_SECONDS = 15;
+const BIG_VISUAL_SCALE = 2.15;
+const BIG_COIN_VACUUM_RADIUS = 6;
+const JUMP_VELOCITY = 11.4;
+const DANCE_TIME_SCALE = 0.62;
+const RUN_ACCELERATION_SECONDS = 3;
+const STARTING_SPEED_MULTIPLIER = 0.22;
 
 export class PlayerController {
   readonly object = new THREE.Group();
   private readonly body: RAPIER.RigidBody;
   private readonly collider: RAPIER.Collider;
   private readonly capsule: THREE.Mesh;
+  private readonly visual = new THREE.Group();
+  private readonly animationActions = new Map<string, THREE.AnimationAction>();
+  private mixer?: THREE.AnimationMixer;
+  private activeAction?: THREE.AnimationAction;
   private laneIndex = 1;
   private crouching = false;
+  private running = false;
+  private reactionRemaining = 0;
+  private turboRemaining = 0;
+  private slowdownRemaining = 0;
+  private bigRemaining = 0;
+  private hitSpinElapsed = HIT_SPIN_DURATION_SECONDS;
+  private currentSpeedMultiplier = 0;
+  private runningElapsed = 0;
 
-  constructor(world: RAPIER.World) {
+  constructor(
+    world: RAPIER.World,
+    private readonly modelUrl: string,
+  ) {
     const material = new THREE.MeshStandardMaterial({
       color: 0x57e7cb,
       roughness: 0.38,
@@ -24,6 +52,7 @@ export class PlayerController {
     this.capsule.castShadow = true;
     this.capsule.position.y = 0.92;
     this.object.add(this.capsule);
+    this.object.add(this.visual);
 
     this.body = world.createRigidBody(
       RAPIER.RigidBodyDesc.dynamic()
@@ -40,6 +69,57 @@ export class PlayerController {
         .setRestitution(0),
       this.body,
     );
+  }
+
+  async loadVisual(): Promise<void> {
+    try {
+      const gltf = await new GLTFLoader().loadAsync(this.modelUrl);
+      const model = gltf.scene;
+      model.rotation.y = Math.PI;
+      model.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return;
+        child.castShadow = false;
+        child.receiveShadow = true;
+      });
+      this.visual.add(model);
+      this.mixer = new THREE.AnimationMixer(model);
+      for (const clip of gltf.animations) {
+        this.animationActions.set(clip.name, this.mixer.clipAction(clip));
+      }
+      this.capsule.visible = false;
+      this.playAnimation('idle');
+    } catch (error) {
+      console.warn(`Could not load player model ${this.modelUrl}; using capsule fallback.`, error);
+    }
+  }
+
+  startRunning(): void {
+    if (this.running) return;
+    this.running = true;
+    this.runningElapsed = 0;
+    this.playAnimation('run');
+  }
+
+  celebrate(): void {
+    this.playReaction('gesture-positive');
+  }
+
+  activateTurbo(): void {
+    this.turboRemaining = TURBO_DURATION_SECONDS;
+    if (this.bigActive) this.playAnimation('run');
+  }
+
+  activateCakePower(): void {
+    this.bigRemaining = BIG_DURATION_SECONDS;
+    this.slowdownRemaining = 0;
+    this.playAnimation(this.turboActive ? 'run' : this.defaultAnimation);
+  }
+
+  hitObstacle(): void {
+    if (this.bigActive) return;
+    this.slowdownRemaining = SLOWDOWN_DURATION_SECONDS;
+    this.hitSpinElapsed = 0;
+    this.playReaction('gesture-negative');
   }
 
   applyAction(action: ActionType): void {
@@ -62,27 +142,131 @@ export class PlayerController {
     }
   }
 
-  update(): void {
+  update(deltaSeconds: number): void {
+    const wasBig = this.bigActive;
+    const wasTurbo = this.turboActive;
+    this.turboRemaining = Math.max(0, this.turboRemaining - deltaSeconds);
+    this.slowdownRemaining = Math.max(0, this.slowdownRemaining - deltaSeconds);
+    this.bigRemaining = Math.max(0, this.bigRemaining - deltaSeconds);
+    if (this.running) this.runningElapsed += deltaSeconds;
+    const accelerationProgress = THREE.MathUtils.smoothstep(
+      this.runningElapsed,
+      0,
+      RUN_ACCELERATION_SECONDS,
+    );
+    const runningMultiplier = this.running
+      ? THREE.MathUtils.lerp(STARTING_SPEED_MULTIPLIER, 1, accelerationProgress)
+      : 0;
+    const targetSpeedMultiplier =
+      runningMultiplier *
+      (this.turboActive ? TURBO_MULTIPLIER : 1) *
+      (this.slowdownActive ? SLOWDOWN_MULTIPLIER : 1);
+    this.currentSpeedMultiplier = THREE.MathUtils.damp(
+      this.currentSpeedMultiplier,
+      targetSpeedMultiplier,
+      this.slowdownActive ? 10 : 4.5,
+      deltaSeconds,
+    );
     const translation = this.body.translation();
     const velocity = this.body.linvel();
     const targetX = LANE_POSITIONS[this.laneIndex] ?? 0;
     const desiredXVelocity = THREE.MathUtils.clamp((targetX - translation.x) * 8, -10, 10);
-    this.body.setLinvel({ x: desiredXVelocity, y: velocity.y, z: -FORWARD_SPEED }, true);
+    this.body.setLinvel({ x: desiredXVelocity, y: velocity.y, z: -this.forwardSpeed }, true);
     this.object.position.set(translation.x, translation.y, translation.z);
+
+    const spinProgress = Math.min(1, this.hitSpinElapsed / HIT_SPIN_DURATION_SECONDS);
+    const spinEase = 1 - Math.pow(1 - spinProgress, 4);
+    const hitWobble = spinProgress < 1
+      ? Math.sin(spinProgress * Math.PI * 7) * (1 - spinProgress) * 0.22
+      : 0;
+    const targetTilt =
+      THREE.MathUtils.clamp(-desiredXVelocity * 0.035, -0.24, 0.24) + hitWobble;
+    this.visual.rotation.z = THREE.MathUtils.damp(this.visual.rotation.z, targetTilt, 12, deltaSeconds);
+    this.visual.rotation.y = spinProgress < 1 ? Math.PI * 4 * spinEase : 0;
+    const bigScale = this.bigActive ? BIG_VISUAL_SCALE : 1;
+    this.visual.scale.x = THREE.MathUtils.damp(this.visual.scale.x, bigScale, 4.5, deltaSeconds);
+    this.visual.scale.z = THREE.MathUtils.damp(this.visual.scale.z, bigScale, 4.5, deltaSeconds);
+    const targetScaleY = bigScale * (this.crouching ? 0.65 : 1);
+    this.visual.scale.y = THREE.MathUtils.damp(this.visual.scale.y, targetScaleY, 14, deltaSeconds);
+    const targetVisualY =
+      (this.crouching ? -0.05 : 0) +
+      (spinProgress < 1 ? Math.sin(spinProgress * Math.PI) * 0.13 : 0);
+    this.visual.position.y = THREE.MathUtils.damp(this.visual.position.y, targetVisualY, 14, deltaSeconds);
+    this.hitSpinElapsed = Math.min(
+      HIT_SPIN_DURATION_SECONDS,
+      this.hitSpinElapsed + deltaSeconds,
+    );
+
+    if (this.mixer) {
+      this.mixer.timeScale =
+        this.activeAction?.getClip().name === 'dance' && this.bigActive
+          ? DANCE_TIME_SCALE
+          : THREE.MathUtils.clamp(this.currentSpeedMultiplier, 0.62, 1.7);
+      this.mixer.update(deltaSeconds);
+    }
+    if (this.reactionRemaining > 0) {
+      this.reactionRemaining -= deltaSeconds;
+      if (this.reactionRemaining <= 0) this.playAnimation(this.defaultAnimation);
+    } else if (wasBig && !this.bigActive) {
+      this.playAnimation(this.defaultAnimation);
+    } else if (wasTurbo && !this.turboActive && this.bigActive) {
+      this.playAnimation(this.defaultAnimation);
+    }
   }
 
   get status(): string {
-    return `${this.crouching ? 'crouching' : this.isGrounded() ? 'standing' : 'airborne'} · lane ${this.laneIndex + 1}`;
+    const movement = this.crouching ? 'crouching' : this.isGrounded() ? 'standing' : 'airborne';
+    return `${movement} · lane ${this.laneIndex + 1}${this.turboActive ? ' · TURBO' : ''}${this.bigActive ? ' · BIG' : ''}${this.slowdownActive ? ' · STUMBLED' : ''}`;
   }
 
   get position(): THREE.Vector3 {
     return this.object.position;
   }
 
+  get turboActive(): boolean {
+    return this.turboRemaining > 0;
+  }
+
+  get turboSecondsRemaining(): number {
+    return this.turboRemaining;
+  }
+
+  get slowdownActive(): boolean {
+    return this.slowdownRemaining > 0;
+  }
+
+  get slowdownSecondsRemaining(): number {
+    return this.slowdownRemaining;
+  }
+
+  get bigActive(): boolean {
+    return this.bigRemaining > 0;
+  }
+
+  get bigSecondsRemaining(): number {
+    return this.bigRemaining;
+  }
+
+  get obstacleCollisionRadius(): number {
+    return this.bigActive ? 2.95 : 0.82;
+  }
+
+  get coinVacuumRadius(): number {
+    return this.bigActive ? BIG_COIN_VACUUM_RADIUS : 0;
+  }
+
+  get speedMultiplier(): number {
+    return this.currentSpeedMultiplier;
+  }
+
+  private get forwardSpeed(): number {
+    return FORWARD_SPEED * this.speedMultiplier;
+  }
+
   private jump(): void {
     if (!this.isGrounded() || this.crouching) return;
     const velocity = this.body.linvel();
-    this.body.setLinvel({ x: velocity.x, y: 7.2, z: -FORWARD_SPEED }, true);
+    this.body.setLinvel({ x: velocity.x, y: JUMP_VELOCITY, z: -this.forwardSpeed }, true);
   }
 
   private isGrounded(): boolean {
@@ -96,5 +280,30 @@ export class PlayerController {
     this.collider.setTranslationWrtParent({ x: 0, y: crouching ? 0.62 : 0.92, z: 0 });
     this.capsule.scale.y = crouching ? 0.65 : 1;
     this.capsule.position.y = crouching ? 0.62 : 0.92;
+  }
+
+  private playReaction(name: string): void {
+    const action = this.animationActions.get(name);
+    if (!action) return;
+    const clip = action.getClip();
+    this.reactionRemaining = clip.duration;
+    this.playAnimation(name, true);
+  }
+
+  private get defaultAnimation(): string {
+    if (this.bigActive && !this.turboActive && this.animationActions.has('dance')) return 'dance';
+    return this.running ? 'run' : 'idle';
+  }
+
+  private playAnimation(name: string, once = false): void {
+    const next = this.animationActions.get(name);
+    if (!next || next === this.activeAction) return;
+    next.reset();
+    next.enabled = true;
+    next.clampWhenFinished = once;
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+    next.play();
+    this.activeAction?.crossFadeTo(next, 0.12, false);
+    this.activeAction = next;
   }
 }
