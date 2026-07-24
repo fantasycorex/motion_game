@@ -1,0 +1,91 @@
+KAWAN CERIA SOFEA - RECOMMENDED NEXT STEPS
+============================================
+
+Current recommendation
+----------------------
+
+The next priority should be a playable-session and reliability pass. The game
+already has plenty of mechanics and visual variety; its biggest opportunity now
+is making every session feel clear, fair, and dependable.
+
+
+1. MOTION SETUP AND RELIABILITY
+-------------------------------
+
+- Lock tracking to one selected player so background people cannot take control.
+- Add an on-screen body-position guide during calibration.
+- Show clear "player lost", "move farther back", and "reconnecting" messages.
+- Add automatic recentering and an easy recalibration pose.
+- Smooth gestures further to reduce accidental jumps, crouches, and lane changes.
+
+
+2. COMPLETE GAME-SESSION LOOP
+-----------------------------
+
+- Add a configurable 2-5 minute run instead of purely endless play.
+- Introduce missions such as "collect 50 coins" or "avoid five obstacles".
+- Add a results screen with score, coins, stars, distance, collisions, and best
+  record.
+- Include Retry, Change Pet, and Main Menu.
+- Save records and settings locally.
+
+
+3. FAIR OBSTACLE GENERATION
+---------------------------
+
+- Guarantee at least one safe route through every obstacle group.
+- Add distance-based warning indicators for large vehicles.
+- Tune difficulty using elapsed time, player speed, and recent collisions.
+- Prevent unfair combinations around cakes, stars, and multi-coins.
+- Add deterministic spawn seeds so difficult sequences can be reproduced during
+  testing.
+
+
+4. TV AND LIVING-ROOM SETUP
+---------------------------
+
+- Put a QR code for the phone-controller address directly on the main menu.
+- Add a dedicated fullscreen button.
+- Add a connection wizard showing:
+  Wi-Fi -> certificate -> camera -> calibration -> ready.
+- Display the connected phone, tracking confidence, and battery/network warnings
+  without showing the development diagnostics panel.
+
+
+5. PERFORMANCE AND ASSET CLEANUP
+--------------------------------
+
+The repository currently contains FBX, OBJ, GLB, Unity packages, previews, and
+many unused models. For the browser build, retain only the runtime GLBs and
+textures actually used by the game.
+
+- Compress GLBs with Meshopt or Draco.
+- Convert large textures to WebP or KTX2.
+- Pool obstacles, collectibles, particles, houses, and scenery.
+- Add low, medium, and high quality presets.
+- Target stable 60 FPS at 1080p on a typical laptop connected to a TV.
+
+
+6. POLISH AFTER STABILITY
+-------------------------
+
+- Improve collection and collision feedback.
+- Add character-specific voices or personality effects.
+- Add pet unlocks and simple cosmetic rewards.
+- Add more environment themes and seamless transitions.
+- Deliver tutorials through short motion challenges.
+
+
+RECOMMENDED IMMEDIATE SPRINT
+----------------------------
+
+1. QR phone connection
+2. Guided calibration
+3. Single-player tracking lock
+4. Results screen
+
+This sprint would transform the current prototype into something another person
+can launch and understand without assistance.
+
+Postpone two-player split-screen until these systems are solid. Multiplayer
+doubles the tracking, rendering, spawning, and UI complexity.
