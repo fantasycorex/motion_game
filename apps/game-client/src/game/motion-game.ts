@@ -22,6 +22,7 @@ export class MotionGame {
   private readonly turboEffects = new TurboEffects();
   private readonly impactEffects = new ImpactEffects();
   private readonly clock = new THREE.Clock();
+  private readonly resizeObserver: ResizeObserver;
   private readonly keyLight = new THREE.DirectionalLight(0xffffff, 3.2);
   private readonly keyTarget = new THREE.Object3D();
   private readonly hemisphereLight = new THREE.HemisphereLight(0xfff1c7, 0x3b806a, 2.35);
@@ -72,7 +73,10 @@ export class MotionGame {
     this.scene.add(this.impactEffects.object);
     this.configureScene();
     container.appendChild(this.renderer.domElement);
+    this.resizeObserver = new ResizeObserver(this.resize);
+    this.resizeObserver.observe(container);
     window.addEventListener('resize', this.resize);
+    window.visualViewport?.addEventListener('resize', this.resize);
     this.resize();
   }
 
@@ -122,7 +126,9 @@ export class MotionGame {
     if (this.destroyed) return;
     this.destroyed = true;
     cancelAnimationFrame(this.animationFrame);
+    this.resizeObserver.disconnect();
     window.removeEventListener('resize', this.resize);
+    window.visualViewport?.removeEventListener('resize', this.resize);
     this.scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh)) return;
       object.geometry.dispose();
@@ -304,8 +310,9 @@ export class MotionGame {
   }
 
   private readonly resize = (): void => {
-    const width = this.container.clientWidth;
-    const height = this.container.clientHeight;
+    const bounds = this.container.getBoundingClientRect();
+    const width = Math.max(1, Math.round(bounds.width));
+    const height = Math.max(1, Math.round(bounds.height));
     this.camera.aspect = width / Math.max(1, height);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
