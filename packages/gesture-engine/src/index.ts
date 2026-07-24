@@ -1,8 +1,11 @@
-export { StandingCalibrator } from './calibration.js';
-export type { CalibrationProgress } from './calibration.js';
+export { assessPoseFraming, StandingCalibrator } from './calibration.js';
+export type { CalibrationProgress, PoseFraming, PoseFramingStatus } from './calibration.js';
 export { extractPoseFeatures } from './features.js';
 export { GestureEngine } from './gesture-engine.js';
 export type { GestureEngineOptions } from './gesture-engine.js';
+export { PlayerLock } from './player-lock.js';
+export type { PlayerSelection } from './player-lock.js';
+export { isRecalibrationPose } from './recalibration-pose.js';
 export type {
   CalibrationProfile,
   GestureEvent,

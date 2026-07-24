@@ -31,14 +31,18 @@ describe('GestureEngine', () => {
   it('emits one jump and rearms after landing', () => {
     const engine = new GestureEngine(profile, { smoothingTimeMs: 1 });
     engine.update(frame(0));
-    const first = engine.update(frame(40, 0.43));
-    const held = engine.update(frame(80, 0.42));
+    const candidate = engine.update(frame(40, 0.43));
+    const first = engine.update(frame(80, 0.42));
+    const held = engine.update(frame(120, 0.42));
+    expect(candidate.events).toHaveLength(0);
     expect(first.events.map((event) => event.type)).toContain('JUMP');
     expect(held.events).toHaveLength(0);
-    engine.update(frame(760, 0.5));
-    engine.update(frame(810, 0.5));
+    engine.update(frame(800, 0.5));
+    engine.update(frame(850, 0.5));
     const second = engine.update(frame(860, 0.42));
-    expect(second.events.map((event) => event.type)).toContain('JUMP');
+    const confirmed = engine.update(frame(900, 0.41));
+    expect(second.events).toHaveLength(0);
+    expect(confirmed.events.map((event) => event.type)).toContain('JUMP');
   });
 
   it('debounces crouch start and end', () => {
@@ -46,10 +50,10 @@ describe('GestureEngine', () => {
     engine.update(frame(0));
     engine.update(frame(50, 0.59, 0, true));
     engine.update(frame(140, 0.59, 0, true));
-    const start = engine.update(frame(230, 0.59, 0, true));
+    const start = engine.update(frame(250, 0.59, 0, true));
     expect(start.events.map((event) => event.type)).toContain('CROUCH_START');
     engine.update(frame(300, 0.5));
-    const end = engine.update(frame(440, 0.5));
+    const end = engine.update(frame(470, 0.5));
     expect(end.events.map((event) => event.type)).toContain('CROUCH_END');
   });
 
@@ -60,10 +64,10 @@ describe('GestureEngine', () => {
     const action = engine.update(frame(200, 0.5, 0.09));
     expect(action.events.map((event) => event.type)).toContain('LANE_LEFT');
     expect(engine.update(frame(300, 0.5, 0.09)).events).toHaveLength(0);
-    engine.update(frame(600));
-    engine.update(frame(690));
-    engine.update(frame(740, 0.5, -0.09));
-    const opposite = engine.update(frame(840, 0.5, -0.09));
+    engine.update(frame(650));
+    engine.update(frame(780));
+    engine.update(frame(820, 0.5, -0.09));
+    const opposite = engine.update(frame(970, 0.5, -0.09));
     expect(opposite.events.map((event) => event.type)).toContain('LANE_RIGHT');
   });
 
@@ -71,7 +75,7 @@ describe('GestureEngine', () => {
     const engine = new GestureEngine(profile, { smoothingTimeMs: 1 });
     engine.update(frame(0));
     engine.update(frame(40, 0.5, 0.045));
-    const action = engine.update(frame(140, 0.5, 0.045));
+    const action = engine.update(frame(180, 0.5, 0.045));
     expect(action.events.map((event) => event.type)).toContain('LANE_LEFT');
   });
 
@@ -84,13 +88,13 @@ describe('GestureEngine', () => {
     const engine = new GestureEngine(biasedProfile, { smoothingTimeMs: 1 });
     engine.update(frame(0, 0.5, 0.03));
     engine.update(frame(40, 0.5, 0.075));
-    const left = engine.update(frame(140, 0.5, 0.075));
+    const left = engine.update(frame(180, 0.5, 0.075));
     expect(left.events.map((event) => event.type)).toContain('LANE_LEFT');
 
-    engine.update(frame(360, 0.5, 0.03));
-    engine.update(frame(450, 0.5, 0.03));
-    engine.update(frame(500, 0.5, -0.02));
-    const right = engine.update(frame(600, 0.5, -0.02));
+    engine.update(frame(620, 0.5, 0.03));
+    engine.update(frame(750, 0.5, 0.03));
+    engine.update(frame(800, 0.5, -0.02));
+    const right = engine.update(frame(950, 0.5, -0.02));
     expect(right.events.map((event) => event.type)).toContain('LANE_RIGHT');
   });
 });

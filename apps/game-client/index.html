@@ -102,10 +102,20 @@
         <div><span>Distance</span><strong id="distance">0 m</strong></div>
         <div><span>Collected</span><strong id="last-pickup">—</strong></div>
       </div>
+      <div id="controller-connect" class="controller-connect">
+        <div class="controller-qr-frame">
+          <canvas id="controller-qr" width="168" height="168" aria-label="Phone controller QR code"></canvas>
+        </div>
+        <div class="controller-connect-copy">
+          <strong>Scan with phone camera</strong>
+          <span>QR uses phone address shown below. Use same Wi-Fi.</span>
+        </div>
+      </div>
       <p id="connection-help" class="help">Use the same room code on the phone controller.</p>
       <p id="controller-url" class="controller-url">Loading phone address…</p>
     </aside>
     <div id="keyboard-help" class="keyboard-help">
+      <span class="touch-help">Touch: swipe left/right lanes · up jump · down crouch</span>
       <div class="keyboard-content">Keyboard fallback: <kbd>←</kbd> <kbd>→</kbd> lanes · <kbd>↑</kbd> / <kbd>Space</kbd> jump · <kbd>C</kbd> crouch</div>
       <button id="keyboard-toggle" class="panel-toggle keyboard-toggle" type="button" aria-controls="keyboard-help" aria-expanded="true" aria-label="Hide keyboard controls" title="Hide keyboard controls">&times;</button>
     </div>

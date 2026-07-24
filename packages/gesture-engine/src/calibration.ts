@@ -6,7 +6,42 @@ export interface CalibrationProgress {
   ready: boolean;
   progress: number;
   message: string;
+  status: PoseFramingStatus;
   profile?: CalibrationProfile;
+}
+
+export type PoseFramingStatus =
+  | 'ready'
+  | 'player-lost'
+  | 'move-closer'
+  | 'move-farther-back'
+  | 'hold-still';
+
+export interface PoseFraming {
+  status: PoseFramingStatus;
+  message: string;
+}
+
+export function assessPoseFraming(
+  frame: PoseFrame,
+  minimumConfidence = 0.55,
+): PoseFraming {
+  const features = extractPoseFeatures(frame);
+  if (!features || features.confidence < minimumConfidence) {
+    return { status: 'player-lost', message: 'Player lost — face the camera with your full body visible' };
+  }
+
+  const ankles = [frame.landmarks[27], frame.landmarks[28]];
+  const shoulders = [frame.landmarks[11], frame.landmarks[12]];
+  const nearEdge = ankles.some((point) => point && point.y > 0.96) ||
+    shoulders.some((point) => point && point.y < 0.045);
+  if (features.bodyScale > 0.76 || nearEdge) {
+    return { status: 'move-farther-back', message: 'Move farther back — keep head and feet inside the guide' };
+  }
+  if (features.bodyScale < 0.16) {
+    return { status: 'move-closer', message: 'Move a little closer — your whole body should fill the guide' };
+  }
+  return { status: 'ready', message: 'Good position — stand naturally and hold still' };
 }
 
 export class StandingCalibrator {
@@ -14,8 +49,8 @@ export class StandingCalibrator {
   private startedAt = 0;
 
   constructor(
-    private readonly durationMs = 1600,
-    private readonly minimumConfidence = 0.65,
+    private readonly durationMs = 1200,
+    private readonly minimumConfidence = 0.55,
   ) {}
 
   reset(): void {
@@ -24,10 +59,11 @@ export class StandingCalibrator {
   }
 
   add(frame: PoseFrame): CalibrationProgress {
+    const framing = assessPoseFraming(frame, this.minimumConfidence);
     const features = extractPoseFeatures(frame);
-    if (!features || features.confidence < this.minimumConfidence) {
+    if (framing.status !== 'ready' || !features) {
       this.reset();
-      return { ready: false, progress: 0, message: 'Move back until your full body is visible' };
+      return { ready: false, progress: 0, message: framing.message, status: framing.status };
     }
 
     if (this.startedAt === 0) this.startedAt = frame.timestamp;
@@ -35,15 +71,25 @@ export class StandingCalibrator {
     const hips = this.samples.map((sample) => sample?.hip.y ?? 0);
     const bodyScales = this.samples.map((sample) => sample?.bodyScale ?? 0.05);
 
-    if (this.samples.length >= 8 && standardDeviation(hips.slice(-20)) > mean(bodyScales) * 0.025) {
+    if (this.samples.length >= 8 && standardDeviation(hips.slice(-20)) > mean(bodyScales) * 0.035) {
       this.reset();
-      return { ready: false, progress: 0, message: 'Hold still in a comfortable standing pose' };
+      return {
+        ready: false,
+        progress: 0,
+        message: 'Hold still in a comfortable standing pose',
+        status: 'hold-still',
+      };
     }
 
     const elapsed = frame.timestamp - this.startedAt;
     const progress = Math.min(1, elapsed / this.durationMs);
-    if (elapsed < this.durationMs || this.samples.length < 20) {
-      return { ready: false, progress, message: 'Stand straight and hold still' };
+    if (elapsed < this.durationMs || this.samples.length < 15) {
+      return {
+        ready: false,
+        progress,
+        message: 'Good position — stand naturally and hold still',
+        status: 'ready',
+      };
     }
 
     const valid = this.samples.filter((sample) => sample !== null);
@@ -56,6 +102,12 @@ export class StandingCalibrator {
       baselineHipX: mean(valid.map((sample) => sample.hip.x)),
       baselineKneeAngle: mean(valid.map((sample) => sample.kneeAngle)),
     };
-    return { ready: true, progress: 1, message: 'Calibration complete', profile };
+    return {
+      ready: true,
+      progress: 1,
+      message: 'Calibration complete — selected player is locked',
+      status: 'ready',
+      profile,
+    };
   }
 }

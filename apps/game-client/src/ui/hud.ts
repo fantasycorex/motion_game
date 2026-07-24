@@ -1,4 +1,5 @@
 import type { ActionType, PhoneTelemetry, RoomState } from '@motion-game/shared-types';
+import QRCode from 'qrcode';
 import type { CollectibleType } from '../game/collectible-manager.js';
 
 function element(id: string): HTMLElement {
@@ -180,9 +181,34 @@ export class Hud {
   }
 
   setControllerUrls(urls: string[]): void {
-    element('controller-url').textContent = urls.length > 0
-      ? `Open on phone: ${urls[0]}`
-      : 'Phone address unavailable. Check the PC network connection.';
+    const url = urls[0];
+    const address = element('controller-url');
+    const canvas = element('controller-qr') as HTMLCanvasElement;
+    const panel = element('controller-connect');
+    panel.classList.toggle('is-unavailable', !url);
+
+    if (!url) {
+      address.textContent = 'Phone address unavailable. Check the PC network connection.';
+      canvas.hidden = true;
+      return;
+    }
+
+    // One URL drives both visible text and QR payload; they cannot drift apart.
+    address.textContent = `Open on phone: ${url}`;
+    canvas.hidden = false;
+    canvas.setAttribute('aria-label', `Open phone controller at ${url}`);
+    void QRCode.toCanvas(canvas, url, {
+      errorCorrectionLevel: 'M',
+      margin: 4,
+      width: 168,
+      color: {
+        dark: '#07111fff',
+        light: '#ffffffff',
+      },
+    }).catch(() => {
+      canvas.hidden = true;
+      panel.classList.add('is-unavailable');
+    });
   }
 
   setError(message: string): void {

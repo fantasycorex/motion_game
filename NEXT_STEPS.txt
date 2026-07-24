@@ -4,19 +4,39 @@ KAWAN CERIA SOFEA - RECOMMENDED NEXT STEPS
 Current recommendation
 ----------------------
 
-The next priority should be a playable-session and reliability pass. The game
-already has plenty of mechanics and visual variety; its biggest opportunity now
-is making every session feel clear, fair, and dependable.
+Motion setup and reliability implementation is complete. The next priority
+should be the playable-session loop: timed runs, missions, results, retry, and
+saved records.
 
 
-1. MOTION SETUP AND RELIABILITY
--------------------------------
+1. MOTION SETUP AND RELIABILITY - COMPLETED 2026-07-25
+------------------------------------------------------
 
-- Lock tracking to one selected player so background people cannot take control.
-- Add an on-screen body-position guide during calibration.
-- Show clear "player lost", "move farther back", and "reconnecting" messages.
-- Add automatic recentering and an easy recalibration pose.
-- Smooth gestures further to reduce accidental jumps, crouches, and lane changes.
+- Player selection now considers up to three detected poses, locks the centered
+  calibration subject, follows that person's position, scale, and shoulder
+  proportions, and reports loss instead of switching to a distant background
+  person.
+- Calibration now displays a body-position guide with ready, hold-still,
+  move-closer, move-farther-back, and player-lost states.
+- Calibration and gesture thresholds use normalized body proportions rather
+  than real-world height. Small projected bodies down to 0.16 shoulder-to-ankle
+  frame height are accepted, supporting children around 90 cm tall when their
+  full body fills the guide.
+- Phone UI now shows clear player-lost, move-closer, move-farther-back, and
+  reconnecting messages.
+- Neutral standing posture now slowly recenters hip and torso baselines without
+  absorbing active jump, crouch, or lean movement.
+- Holding crossed wrists together at chest height for 1.6 seconds starts
+  hands-free recalibration while keeping the selected-player lock.
+- Gesture smoothing, hold times, cooldowns, neutral rearming, jump confirmation,
+  and low-confidence candidate resets were tightened to reduce accidental
+  actions.
+- Automated coverage includes child-scale calibration, framing messages,
+  selected-player continuity, background-player rejection, recalibration pose,
+  and gesture debounce/rearming.
+
+Physical QA remains recommended with several phones, lighting conditions, and
+children of different heights before a public release.
 
 
 2. COMPLETE GAME-SESSION LOOP
@@ -44,7 +64,9 @@ is making every session feel clear, fair, and dependable.
 4. TV AND LIVING-ROOM SETUP
 ---------------------------
 
-- Put a QR code for the phone-controller address directly on the main menu.
+- COMPLETED 2026-07-25: Main menu now renders a scannable QR code from the
+  exact same active-LAN HTTPS address displayed below it. Virtual adapters are
+  excluded when a physical Wi-Fi or Ethernet address is available.
 - Add a dedicated fullscreen button.
 - Add a connection wizard showing:
   Wi-Fi -> certificate -> camera -> calibration -> ready.
@@ -79,13 +101,9 @@ textures actually used by the game.
 RECOMMENDED IMMEDIATE SPRINT
 ----------------------------
 
-1. QR phone connection
-2. Guided calibration
-3. Single-player tracking lock
-4. Results screen
+1. Results screen
 
-This sprint would transform the current prototype into something another person
-can launch and understand without assistance.
+These items would complete the first unattended living-room play flow.
 
 Postpone two-player split-screen until these systems are solid. Multiplayer
 doubles the tracking, rendering, spawning, and UI complexity.

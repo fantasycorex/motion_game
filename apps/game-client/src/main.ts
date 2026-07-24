@@ -1,6 +1,7 @@
 import type { ActionType } from '@motion-game/shared-types';
 import { GameAudio } from './audio/game-audio.js';
 import { MotionGame } from './game/motion-game.js';
+import { TouchControls } from './input/touch-controls.js';
 import { GameNetwork } from './network/game-network.js';
 import { Hud } from './ui/hud.js';
 import { MotionCursor } from './ui/motion-cursor.js';
@@ -22,6 +23,8 @@ const petSelection = requiredElement<HTMLElement>('pet-selection');
 const petLoadStatus = requiredElement<HTMLElement>('pet-load-status');
 const startSetupSlot = requiredElement<HTMLElement>('start-setup-slot');
 const mainHud = requiredElement<HTMLElement>('main-hud');
+const controllerConnect = requiredElement<HTMLElement>('controller-connect');
+const controllerUrl = requiredElement<HTMLElement>('controller-url');
 const pauseButton = requiredElement<HTMLButtonElement>('pause-button');
 const pauseScreen = requiredElement<HTMLElement>('pause-screen');
 const resumeButton = requiredElement<HTMLButtonElement>('resume-button');
@@ -42,8 +45,15 @@ const motionCursor = new MotionCursor(() => {
   setPaused(true);
   return true;
 });
+const touchControls = new TouchControls(root, (action) => {
+  if (!game || game.isPaused || pauseButton.disabled) return;
+  game.applyAction(action);
+  hud.setAction(action);
+});
 
-startSetupSlot.append(mainHud);
+// QR and address belong to lobby only. Keep them outside the HUD because the
+// HUD is moved into gameplay after a runner is selected.
+startSetupSlot.append(controllerConnect, controllerUrl, mainHud);
 audio.start();
 hud.bindAudioToggle(() => audio.toggleMuted(), audio.muted);
 
@@ -139,6 +149,7 @@ async function startGame(
     document.body.classList.remove('game-not-started');
     startScreen.classList.add('is-hidden');
     motionCursor.setGameplayActive(true);
+    touchControls.setEnabled(true);
     createdGame.start();
     await runCountdown(createdGame, token);
     if (token !== startToken || game !== createdGame) return;
@@ -212,7 +223,9 @@ function bindGameEvents(createdGame: MotionGame): void {
 
 function setPaused(paused: boolean): void {
   if (!game || pauseButton.disabled) return;
+  if (paused) touchControls.setEnabled(false);
   game.setPaused(paused);
+  if (!paused) touchControls.setEnabled(true);
   audio.setPaused(paused);
   motionCursor.setGameplayActive(!paused);
   pauseScreen.classList.toggle('is-active', paused);
@@ -245,6 +258,7 @@ function returnToMainMenu(): void {
   countdownScreen.setAttribute('aria-hidden', 'true');
   document.body.classList.add('game-not-started');
   motionCursor.setGameplayActive(false);
+  touchControls.setEnabled(false);
   startSetupSlot.append(mainHud);
   startIntro.hidden = false;
   petSelection.hidden = true;

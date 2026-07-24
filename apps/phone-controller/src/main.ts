@@ -1,4 +1,12 @@
-import { GestureEngine, StandingCalibrator, type CalibrationProfile, type PoseFrame } from '@motion-game/gesture-engine';
+import {
+  GestureEngine,
+  StandingCalibrator,
+  assessPoseFraming,
+  isRecalibrationPose,
+  type CalibrationProfile,
+  type PoseFrame,
+  type PoseFramingStatus,
+} from '@motion-game/gesture-engine';
 import type { ActionType } from '@motion-game/shared-types';
 import { CameraController } from './camera/camera-controller.js';
 import { PhoneNetwork } from './network/phone-network.js';
@@ -8,6 +16,8 @@ import { requireElement, setText } from './ui/dom.js';
 import './styles.css';
 
 const CALIBRATION_KEY = 'motion-game-calibration-v1';
+const RECALIBRATION_HOLD_MS = 1600;
+
 const video = requireElement<HTMLVideoElement>('camera');
 const canvas = requireElement<HTMLCanvasElement>('pose-overlay');
 const cameraButton = requireElement<HTMLButtonElement>('camera-button');
@@ -17,6 +27,9 @@ const roomInput = requireElement<HTMLInputElement>('room-code');
 const placeholder = requireElement('camera-placeholder');
 const progress = requireElement('calibration-progress');
 const connectionBadge = requireElement('connection-badge');
+const bodyGuide = requireElement('body-guide');
+const trackingAlert = requireElement('tracking-alert');
+const trackingAlertText = requireElement('tracking-alert-text');
 
 const camera = new CameraController(video);
 const calibrator = new StandingCalibrator();
@@ -36,6 +49,9 @@ let currentAction: ActionType | 'NONE' = 'NONE';
 let actionResetTimer = 0;
 let lastTelemetryAt = 0;
 let lastPointerAt = 0;
+let lastPoseAt = 0;
+let recalibrationPoseStartedAt = 0;
+let trackingAlertTimer = 0;
 
 const network = new PhoneNetwork({
   onConnecting: () => {
@@ -44,11 +60,17 @@ const network = new PhoneNetwork({
     connectButton.disabled = true;
     connectButton.textContent = 'Connecting…';
   },
+  onReconnecting: () => {
+    connectionBadge.textContent = 'Reconnecting…';
+    connectionBadge.className = 'badge waiting';
+    connectButton.disabled = true;
+    connectButton.textContent = 'Reconnecting…';
+  },
   onConnection: (connected) => {
-    connectionBadge.textContent = connected ? 'Relay connected' : 'Offline';
-    connectionBadge.className = `badge ${connected ? 'online' : 'offline'}`;
-    connectButton.disabled = false;
-    connectButton.textContent = connected ? 'Reconnect' : 'Connect';
+    connectionBadge.textContent = connected ? 'Relay connected' : 'Reconnecting…';
+    connectionBadge.className = `badge ${connected ? 'online' : 'waiting'}`;
+    connectButton.disabled = !connected;
+    connectButton.textContent = connected ? 'Reconnect' : 'Reconnecting…';
   },
   onRoomState: (state) => {
     connectionBadge.textContent = state.gameConnected ? 'Game paired' : 'Waiting for game';
@@ -91,20 +113,13 @@ cameraButton.addEventListener('click', async () => {
   }
 });
 
-calibrateButton.addEventListener('click', () => {
-  calibrator.reset();
-  isCalibrating = true;
-  calibrateButton.disabled = true;
-  progress.style.width = '0%';
-  setText('calibration-state', 'Calibrating');
-});
+calibrateButton.addEventListener('click', () => startCalibration(true));
 
 connectButton.addEventListener('click', () => {
   network.connect(roomInput.value);
 });
 
-// Pairing is intentionally independent from camera and MediaPipe startup.
-// A failed or unsupported pose runtime must never leave the network controls dead.
+// Pairing stays independent from camera and MediaPipe startup.
 network.connect(roomInput.value);
 
 function loop(now: number): void {
@@ -119,13 +134,17 @@ function loop(now: number): void {
 
   if (detector?.shouldDetect(now) && renderer && video.videoWidth > 0) {
     const detection = detector.detect(video, now);
-    renderer.draw(detection.raw);
+    renderer.draw(detection.raw, detection.selectedIndex);
     markInference(now);
-    if (detection.frame) handlePose(detection.frame);
-    else {
+    if (detection.frame) {
+      // Saved calibration still needs a fresh player lock for this camera session.
+      if (!detection.playerLocked && profile) detector.lockCurrentPlayer();
+      handlePose(detection.frame);
+    } else {
       poseConfidence = 0;
       setText('pose-confidence', '0%');
       setText('gesture-state', 'no pose');
+      handleMissingPose(now, detection.playerLocked);
     }
   }
 
@@ -143,6 +162,11 @@ function loop(now: number): void {
 }
 
 function handlePose(frame: PoseFrame): void {
+  lastPoseAt = frame.timestamp;
+  const framing = assessPoseFraming(frame);
+  if (!isCalibrating) updateTrackingStatus(framing.status, framing.message);
+  updateRecalibrationPose(frame);
+
   const leftShoulder = frame.landmarks[11];
   const rightShoulder = frame.landmarks[12];
   const leftWrist = frame.landmarks[15];
@@ -173,6 +197,7 @@ function handlePose(frame: PoseFrame): void {
     const result = calibrator.add(frame);
     progress.style.width = `${Math.round(result.progress * 100)}%`;
     setText('calibration-message', result.message);
+    updateGuide(result.status);
     if (result.ready && result.profile) {
       profile = result.profile;
       localStorage.setItem(CALIBRATION_KEY, JSON.stringify(profile));
@@ -180,6 +205,8 @@ function handlePose(frame: PoseFrame): void {
       isCalibrating = false;
       calibrateButton.disabled = false;
       setText('calibration-state', 'Ready');
+      bodyGuide.hidden = true;
+      showTrackingAlert('Player locked — ready to move', 'ready', 1800);
     }
   }
 
@@ -192,6 +219,91 @@ function handlePose(frame: PoseFrame): void {
     showAction(event.type);
     network.sendAction(event.type, event.confidence);
   }
+}
+
+function startCalibration(reselectPlayer: boolean): void {
+  if (!detector || !isCameraRunning) return;
+  if (reselectPlayer && !detector.lockCurrentPlayer()) {
+    showTrackingAlert('Player lost — stand alone inside the body guide', 'player-lost');
+    setText('calibration-message', 'No full body found. Stand inside the guide and try again.');
+    return;
+  }
+
+  calibrator.reset();
+  gestureEngine?.reset();
+  recalibrationPoseStartedAt = 0;
+  isCalibrating = true;
+  calibrateButton.disabled = true;
+  progress.style.width = '0%';
+  setText('calibration-state', 'Calibrating');
+  setText('calibration-message', 'Selected player locked. Stand naturally inside the guide.');
+  bodyGuide.hidden = false;
+  updateGuide('hold-still');
+}
+
+function updateRecalibrationPose(frame: PoseFrame): void {
+  if (!profile || isCalibrating) {
+    recalibrationPoseStartedAt = 0;
+    return;
+  }
+  if (!isRecalibrationPose(frame)) {
+    recalibrationPoseStartedAt = 0;
+    return;
+  }
+
+  if (recalibrationPoseStartedAt === 0) recalibrationPoseStartedAt = frame.timestamp;
+  const elapsed = frame.timestamp - recalibrationPoseStartedAt;
+  const remaining = Math.max(0, RECALIBRATION_HOLD_MS - elapsed);
+  showTrackingAlert(
+    remaining > 0
+      ? `Keep wrists crossed — recalibrating in ${(remaining / 1000).toFixed(1)}s`
+      : 'Recalibrating…',
+    'recalibrating',
+  );
+  if (elapsed >= RECALIBRATION_HOLD_MS) startCalibration(false);
+}
+
+function handleMissingPose(now: number, playerLocked: boolean): void {
+  if (isCalibrating) {
+    calibrator.reset();
+    progress.style.width = '0%';
+    updateGuide('player-lost');
+    setText('calibration-message', 'Player lost — return your full body to the guide');
+  }
+  if (now - lastPoseAt > 250) {
+    showTrackingAlert(
+      playerLocked
+        ? 'Player lost — tracking remains locked to you'
+        : 'Player lost — stand alone inside the guide',
+      'player-lost',
+    );
+  }
+}
+
+function updateTrackingStatus(status: PoseFramingStatus, message: string): void {
+  if (status === 'ready') {
+    if (trackingAlert.dataset.kind !== 'recalibrating') hideTrackingAlert();
+    return;
+  }
+  showTrackingAlert(message, status);
+}
+
+function updateGuide(status: PoseFramingStatus): void {
+  bodyGuide.dataset.status = status;
+}
+
+function showTrackingAlert(message: string, kind: string, hideAfterMs = 0): void {
+  window.clearTimeout(trackingAlertTimer);
+  trackingAlert.hidden = false;
+  trackingAlert.dataset.kind = kind;
+  trackingAlertText.textContent = message;
+  if (hideAfterMs > 0) trackingAlertTimer = window.setTimeout(hideTrackingAlert, hideAfterMs);
+}
+
+function hideTrackingAlert(): void {
+  window.clearTimeout(trackingAlertTimer);
+  trackingAlert.hidden = true;
+  trackingAlert.dataset.kind = '';
 }
 
 function showAction(action: ActionType): void {
@@ -222,7 +334,7 @@ function loadCalibration(): CalibrationProfile | null {
     const parsed = JSON.parse(stored) as CalibrationProfile;
     if (typeof parsed.bodyScale !== 'number' || parsed.bodyScale <= 0) return null;
     setText('calibration-state', 'Saved');
-    setText('calibration-message', 'Saved calibration loaded. Recalibrate if the phone moved.');
+    setText('calibration-message', 'Saved calibration loaded. Recalibrate if phone moved.');
     progress.style.width = '100%';
     return parsed;
   } catch {

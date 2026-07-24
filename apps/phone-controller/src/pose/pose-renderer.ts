@@ -16,10 +16,10 @@ export class PoseRenderer {
     if (this.canvas.height !== height) this.canvas.height = height;
   }
 
-  draw(result: PoseLandmarkerResult): void {
+  draw(result: PoseLandmarkerResult, selectedIndex: number): void {
     const { width, height } = this.canvas;
     this.context.clearRect(0, 0, width, height);
-    const landmarks = result.landmarks[0];
+    const landmarks = result.landmarks[selectedIndex];
     if (!landmarks) return;
     this.context.save();
     this.context.translate(width, 0);

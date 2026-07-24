@@ -12,6 +12,7 @@ import { io, type Socket } from 'socket.io-client';
 
 export interface PhoneNetworkCallbacks {
   onConnecting: () => void;
+  onReconnecting: () => void;
   onConnection: (connected: boolean) => void;
   onRoomState: (state: RoomState) => void;
   onLatency: (latencyMs: number) => void;
@@ -39,6 +40,7 @@ export class PhoneNetwork {
       if (this.roomCode) this.joinRoom();
     });
     this.socket.on('disconnect', () => callbacks.onConnection(false));
+    this.socket.io.on('reconnect_attempt', callbacks.onReconnecting);
     this.socket.on('connect_error', (error) => callbacks.onError(error.message));
     this.socket.on('room:state', callbacks.onRoomState);
     this.socket.on('latency:pong', (message) => callbacks.onLatency(Math.max(0, performance.now() - message.sentAt)));

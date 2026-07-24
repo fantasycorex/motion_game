@@ -20,6 +20,16 @@
         <div id="camera-stage" class="camera-stage">
           <video id="camera" playsinline muted></video>
           <canvas id="pose-overlay"></canvas>
+          <div id="body-guide" class="body-guide" data-status="hold-still" hidden aria-hidden="true">
+            <svg viewBox="0 0 120 240" role="presentation">
+              <circle cx="60" cy="25" r="17"></circle>
+              <path d="M60 45 L60 125 M22 78 L60 58 L98 78 M60 125 L33 207 M60 125 L87 207"></path>
+            </svg>
+            <span>Fit head and feet inside</span>
+          </div>
+          <div id="tracking-alert" class="tracking-alert" hidden role="status" aria-live="polite">
+            <strong id="tracking-alert-text"></strong>
+          </div>
           <div id="camera-placeholder" class="camera-placeholder">
             <strong>Camera is off</strong>
             <span>Place the phone vertically with your full body visible.</span>
@@ -60,9 +70,10 @@
         <summary>Setup and movement tips</summary>
         <ul>
           <li>Keep your entire body, including ankles, visible.</li>
+          <li>Children around 90 cm tall can calibrate; move phone closer until they fill the guide.</li>
           <li>Use even lighting and avoid backlighting.</li>
           <li>Return to center after leaning before changing lanes again.</li>
-          <li>Recalibrate if the phone position changes.</li>
+          <li>For hands-free recalibration, hold crossed wrists together at chest height.</li>
         </ul>
       </details>
     </main>

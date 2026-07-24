@@ -54,7 +54,9 @@ export function extractPoseFeatures(frame: PoseFrame): PoseFeatures | null {
     hip,
     ankle,
     kneeAngle,
-    bodyScale: Math.max(0.05, distance(shoulder, ankle)),
+    // Keep small, fully visible bodies usable. All gesture thresholds are
+    // normalized, so a child does not need adult-sized screen coverage.
+    bodyScale: Math.max(0.035, distance(shoulder, ankle)),
     confidence,
   };
 }

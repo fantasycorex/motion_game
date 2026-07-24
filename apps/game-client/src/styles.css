@@ -1,7 +1,7 @@
 :root { font-family: Inter, ui-sans-serif, system-ui, sans-serif; color: #ecf4ff; background: #050b14; font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; overflow: hidden; }
-#game-root { width: 100vw; height: 100vh; background: radial-gradient(circle at 50% 35%, #7ed7e3, #41568d 52%, #111a3b); }
+#game-root { width: 100vw; height: 100vh; background: radial-gradient(circle at 50% 35%, #7ed7e3, #41568d 52%, #111a3b); touch-action: none; user-select: none; }
 #game-root canvas { display: block; }
 .start-screen { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 22px; overflow: auto; background: radial-gradient(circle at 16% 18%, rgba(255,229,128,.42), transparent 28%), radial-gradient(circle at 82% 22%, rgba(255,134,194,.34), transparent 26%), linear-gradient(145deg, rgba(44,74,137,.84), rgba(47,178,167,.75)); backdrop-filter: blur(12px); transition: opacity .45s ease, visibility .45s ease; }
 .start-screen::before, .start-screen::after { content: ""; position: fixed; width: 34vw; height: 34vw; min-width: 280px; min-height: 280px; border: 2px solid rgba(255,255,255,.18); border-radius: 42% 58% 62% 38%; pointer-events: none; animation: start-orbit 14s linear infinite; }
@@ -112,7 +112,8 @@ body { margin: 0; overflow: hidden; }
 .hud.is-collapsed .pairing,
 .hud.is-collapsed .metrics,
 .hud.is-collapsed .help,
-.hud.is-collapsed .controller-url { display: none; }
+.hud.is-collapsed .controller-url,
+.hud.is-collapsed .controller-connect { display: none; }
 .hud.is-collapsed .hud-header,
 .hud.is-collapsed .hud-header-actions { display: block; }
 .eyebrow { color: #56e7ca; letter-spacing: .16em; font-size: .65rem; font-weight: 900; }
@@ -137,7 +138,8 @@ button { border: 0; padding: 0 14px; color: #06131b; background: #4de7c8; font-w
 .keyboard-help { position: fixed; z-index: 2; right: 20px; bottom: 20px; display: flex; align-items: center; gap: 10px; color: #9cb0c5; padding: 8px 8px 8px 13px; border-radius: 11px; background: rgba(7, 17, 31, .78); font-size: .72rem; backdrop-filter: blur(12px); }
 .keyboard-toggle { width: 27px; height: 27px; flex-basis: 27px; font-size: .9rem; }
 .keyboard-help.is-collapsed { padding: 7px; }
-.keyboard-help.is-collapsed .keyboard-content { display: none; }
+.keyboard-help.is-collapsed .keyboard-content,
+.keyboard-help.is-collapsed .touch-help { display: none; }
 kbd { padding: 2px 5px; color: white; background: #23364e; border: 1px solid #426184; border-radius: 4px; }
 @media (max-width: 650px) {
   .collectible-hud { top: 10px; right: 10px; gap: 6px; }
@@ -202,6 +204,41 @@ kbd { padding: 2px 5px; color: white; background: #23364e; border: 1px solid #42
 .start-setup-slot .hud.is-collapsed .hud-header { display: flex; }
 .start-setup-slot .hud.is-collapsed .hud-header-actions { display: flex; }
 .start-setup-slot .panel-toggle { display: none; }
+.controller-connect {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 11px;
+  padding: 12px;
+  color: #ddecff;
+  background: linear-gradient(135deg, rgba(75,229,199,.12), rgba(115,92,255,.12));
+  border: 1px solid rgba(124,231,214,.28);
+  border-radius: 16px;
+}
+.controller-qr-frame {
+  flex: 0 0 auto;
+  width: 184px;
+  height: 184px;
+  padding: 8px;
+  overflow: hidden;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(0,0,0,.26);
+}
+.controller-qr-frame canvas {
+  display: block;
+  width: 168px !important;
+  height: 168px !important;
+  max-width: none;
+  image-rendering: pixelated;
+}
+.controller-qr-frame canvas[hidden] { display: none; }
+.controller-connect-copy { min-width: 0; }
+.controller-connect-copy strong,
+.controller-connect-copy span { display: block; }
+.controller-connect-copy strong { color: #fff2a7; font-size: .75rem; text-transform: uppercase; letter-spacing: .08em; }
+.controller-connect-copy span { margin-top: 5px; color: rgba(226,239,255,.72); font-size: .65rem; line-height: 1.35; }
+.controller-connect.is-unavailable .controller-qr-frame { display: none; }
 .pause-actions { display: grid; gap: 10px; }
 .pause-actions button { width: 100%; }
 .pause-actions .secondary-button {
@@ -317,4 +354,5 @@ button.motion-dwell-target {
   .setup-guide span { display: block; margin-top: 4px; text-align: center; }
   .start-setup-slot .hud,
   .start-setup-slot .hud.is-collapsed { top: auto; left: auto; width: 100%; }
+  .controller-connect { align-items: center; }
 }

@@ -6,16 +6,20 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5183",
     "build": "tsc -b && vite build",
-    "typecheck": "tsc -b --pretty false"
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "latest",
     "@motion-game/shared-types": "*",
+    "qrcode": "^1.5.4",
     "socket.io-client": "latest",
     "three": "latest"
   },
   "devDependencies": {
+    "@types/qrcode": "^1.5.5",
     "@types/three": "latest",
-    "vite": "latest"
+    "vite": "latest",
+    "vitest": "^4.1.10"
   }
 }

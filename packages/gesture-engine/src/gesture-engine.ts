@@ -11,14 +11,16 @@ export interface GestureEngineOptions {
 const DEFAULT_OPTIONS: GestureEngineOptions = {
   minimumConfidence: 0.6,
   mirroredPlayer: true,
-  smoothingTimeMs: 90,
+  smoothingTimeMs: 120,
 };
 
-const LEAN_ENTER_THRESHOLD = 0.065;
-const LEAN_REARM_THRESHOLD = 0.048;
-const LEAN_HOLD_MS = 90;
-const LEAN_COOLDOWN_MS = 320;
-const LEAN_NEUTRAL_HOLD_MS = 80;
+const LEAN_ENTER_THRESHOLD = 0.07;
+const LEAN_REARM_THRESHOLD = 0.042;
+const LEAN_HOLD_MS = 130;
+const LEAN_COOLDOWN_MS = 420;
+const LEAN_NEUTRAL_HOLD_MS = 120;
+const JUMP_HOLD_MS = 35;
+const RECENTER_DELAY_MS = 700;
 
 export class GestureEngine {
   private readonly options: GestureEngineOptions;
@@ -26,10 +28,14 @@ export class GestureEngine {
   private smoothHipY?: number;
   private smoothLean = 0;
   private previousHipY?: number;
+  private centerLeanOffset: number;
+  private centerHipY: number;
+  private recenterCandidateAt = 0;
   private crouching = false;
   private crouchCandidateAt = 0;
   private standCandidateAt = 0;
   private jumpArmed = true;
+  private jumpCandidateAt = 0;
   private lastJumpAt = -Infinity;
   private leanArmed = true;
   private leanCandidate: 'left' | 'right' | null = null;
@@ -42,6 +48,8 @@ export class GestureEngine {
     options: Partial<GestureEngineOptions> = {},
   ) {
     this.options = { ...DEFAULT_OPTIONS, ...options };
+    this.centerLeanOffset = profile.baselineShoulderX - profile.baselineHipX;
+    this.centerHipY = profile.baselineHipY;
   }
 
   setCalibration(profile: CalibrationProfile): void {
@@ -54,25 +62,37 @@ export class GestureEngine {
     this.smoothHipY = undefined;
     this.previousHipY = undefined;
     this.smoothLean = 0;
+    this.centerLeanOffset = this.profile.baselineShoulderX - this.profile.baselineHipX;
+    this.centerHipY = this.profile.baselineHipY;
+    this.recenterCandidateAt = 0;
     this.crouching = false;
+    this.crouchCandidateAt = 0;
+    this.standCandidateAt = 0;
     this.jumpArmed = true;
+    this.jumpCandidateAt = 0;
     this.leanArmed = true;
     this.leanCandidate = null;
+    this.leanCandidateAt = 0;
     this.leanNeutralCandidateAt = 0;
   }
 
   update(frame: PoseFrame): GestureResult {
     const features = extractPoseFeatures(frame);
     if (!features || features.confidence < this.options.minimumConfidence) {
+      this.crouchCandidateAt = 0;
+      this.standCandidateAt = 0;
+      this.jumpCandidateAt = 0;
+      this.leanCandidate = null;
+      this.leanCandidateAt = 0;
+      this.recenterCandidateAt = 0;
+      this.lastTimestamp = frame.timestamp;
       return { events: [], snapshot: this.snapshot(features?.confidence ?? 0, 0, 180, 0, 'neutral') };
     }
 
     const dtMs = this.lastTimestamp > 0 ? Math.max(1, Math.min(100, frame.timestamp - this.lastTimestamp)) : 33;
     const alpha = 1 - Math.exp(-dtMs / this.options.smoothingTimeMs);
-    const calibratedLean =
-      (features.shoulder.x - features.hip.x -
-        (this.profile.baselineShoulderX - this.profile.baselineHipX)) /
-      this.profile.bodyScale;
+    const torsoOffset = features.shoulder.x - features.hip.x;
+    const calibratedLean = (torsoOffset - this.centerLeanOffset) / this.profile.bodyScale;
     const rawLean = calibratedLean * (this.options.mirroredPlayer ? 1 : -1);
     this.smoothHipY = this.smoothHipY === undefined ? features.hip.y : this.smoothHipY + alpha * (features.hip.y - this.smoothHipY);
     this.smoothLean += alpha * (rawLean - this.smoothLean);
@@ -82,7 +102,25 @@ export class GestureEngine {
     this.previousHipY = this.smoothHipY;
     this.lastTimestamp = frame.timestamp;
 
-    const hipHeight = (this.smoothHipY - this.profile.baselineHipY) / this.profile.bodyScale;
+    let hipHeight = (this.smoothHipY - this.centerHipY) / this.profile.bodyScale;
+    const stableNeutral =
+      !this.crouching &&
+      this.jumpArmed &&
+      Math.abs(this.smoothLean) < 0.035 &&
+      Math.abs(hipHeight) < 0.065 &&
+      Math.abs(verticalVelocity) < 0.22 &&
+      features.kneeAngle > 155;
+    if (stableNeutral) {
+      if (this.recenterCandidateAt === 0) this.recenterCandidateAt = frame.timestamp;
+      if (frame.timestamp - this.recenterCandidateAt >= RECENTER_DELAY_MS) {
+        const recenterAlpha = 1 - Math.exp(-dtMs / 5000);
+        this.centerLeanOffset += recenterAlpha * (torsoOffset - this.centerLeanOffset);
+        this.centerHipY += recenterAlpha * (features.hip.y - this.centerHipY);
+        hipHeight = (this.smoothHipY - this.centerHipY) / this.profile.bodyScale;
+      }
+    } else {
+      this.recenterCandidateAt = 0;
+    }
     const events: GestureEvent[] = [];
 
     this.detectSquat(frame.timestamp, hipHeight, features.kneeAngle, features.confidence, events);
@@ -107,7 +145,7 @@ export class GestureEngine {
 
     if (!this.crouching && enter) {
       if (this.crouchCandidateAt === 0) this.crouchCandidateAt = now;
-      if (now - this.crouchCandidateAt >= 160) {
+      if (now - this.crouchCandidateAt >= 190) {
         this.crouching = true;
         this.crouchCandidateAt = 0;
         events.push({ type: 'CROUCH_START', confidence: clamp01(confidence), timestamp: now });
@@ -118,7 +156,7 @@ export class GestureEngine {
 
     if (this.crouching && exit) {
       if (this.standCandidateAt === 0) this.standCandidateAt = now;
-      if (now - this.standCandidateAt >= 120) {
+      if (now - this.standCandidateAt >= 150) {
         this.crouching = false;
         this.standCandidateAt = 0;
         events.push({ type: 'CROUCH_END', confidence: clamp01(confidence), timestamp: now });
@@ -131,11 +169,24 @@ export class GestureEngine {
   private detectJump(now: number, hipHeight: number, velocity: number, kneeAngle: number, confidence: number, events: GestureEvent[]): void {
     const risingFast = velocity < -0.33;
     const clearlyAirborne = hipHeight < -0.075;
-    if (this.jumpArmed && !this.crouching && risingFast && clearlyAirborne && kneeAngle > 135 && now - this.lastJumpAt > 650) {
-      this.jumpArmed = false;
-      this.lastJumpAt = now;
-      const motionConfidence = clamp01((-velocity - 0.25) / 0.8);
-      events.push({ type: 'JUMP', confidence: clamp01(confidence * 0.7 + motionConfidence * 0.3), timestamp: now });
+    const jumpStarted = risingFast && clearlyAirborne;
+    const jumpCandidate =
+      this.jumpArmed &&
+      !this.crouching &&
+      clearlyAirborne &&
+      kneeAngle > 135 &&
+      (jumpStarted || this.jumpCandidateAt > 0);
+    if (jumpCandidate && now - this.lastJumpAt > 700) {
+      if (this.jumpCandidateAt === 0) this.jumpCandidateAt = now;
+      if (now - this.jumpCandidateAt >= JUMP_HOLD_MS) {
+        this.jumpArmed = false;
+        this.jumpCandidateAt = 0;
+        this.lastJumpAt = now;
+        const motionConfidence = clamp01((-velocity - 0.25) / 0.8);
+        events.push({ type: 'JUMP', confidence: clamp01(confidence * 0.7 + motionConfidence * 0.3), timestamp: now });
+      }
+    } else {
+      this.jumpCandidateAt = 0;
     }
     if (!this.jumpArmed && hipHeight > -0.025 && Math.abs(velocity) < 0.4) this.jumpArmed = true;
   }

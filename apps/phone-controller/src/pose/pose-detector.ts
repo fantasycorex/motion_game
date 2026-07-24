@@ -1,5 +1,5 @@
 import { FilesetResolver, PoseLandmarker, type PoseLandmarkerResult } from '@mediapipe/tasks-vision';
-import type { Landmark, PoseFrame } from '@motion-game/gesture-engine';
+import { PlayerLock, type Landmark, type PoseFrame } from '@motion-game/gesture-engine';
 
 const WASM_ROOT = '/mediapipe/wasm';
 const MODEL_URL = '/mediapipe/pose_landmarker_lite.task';
@@ -7,6 +7,8 @@ const MODEL_URL = '/mediapipe/pose_landmarker_lite.task';
 export interface PoseDetection {
   frame: PoseFrame | null;
   raw: PoseLandmarkerResult;
+  selectedIndex: number;
+  playerLocked: boolean;
   durationMs: number;
 }
 
@@ -15,6 +17,8 @@ export class BrowserPoseDetector {
   private targetIntervalMs = 1000 / 24;
   private lastInferenceAt = -Infinity;
   private durationAverage = 0;
+  private readonly playerLock = new PlayerLock();
+  private lastFrames: PoseFrame[] = [];
 
   async initialize(): Promise<void> {
     const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
@@ -23,7 +27,7 @@ export class BrowserPoseDetector {
       this.landmarker = await PoseLandmarker.createFromOptions(vision, {
         baseOptions: { ...baseOptions, delegate: 'GPU' },
         runningMode: 'VIDEO',
-        numPoses: 1,
+        numPoses: 3,
         minPoseDetectionConfidence: 0.55,
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.55,
@@ -33,7 +37,7 @@ export class BrowserPoseDetector {
       this.landmarker = await PoseLandmarker.createFromOptions(vision, {
         baseOptions: { ...baseOptions, delegate: 'CPU' },
         runningMode: 'VIDEO',
-        numPoses: 1,
+        numPoses: 3,
         minPoseDetectionConfidence: 0.55,
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.55,
@@ -55,9 +59,8 @@ export class BrowserPoseDetector {
     this.durationAverage = this.durationAverage === 0 ? durationMs : this.durationAverage * 0.9 + durationMs * 0.1;
     this.adaptRate();
 
-    const landmarks = raw.landmarks[0];
-    const frame: PoseFrame | null = landmarks
-      ? {
+    this.lastFrames = raw.landmarks.map(
+      (landmarks): PoseFrame => ({
           timestamp: now,
           landmarks: landmarks.map(
             (point): Landmark => ({
@@ -67,14 +70,32 @@ export class BrowserPoseDetector {
               visibility: point.visibility ?? 0,
             }),
           ),
-        }
-      : null;
-    return { frame, raw, durationMs };
+        }),
+    );
+    const selection = this.playerLock.select(this.lastFrames);
+    return {
+      frame: selection.frame,
+      raw,
+      selectedIndex: selection.index,
+      playerLocked: selection.locked,
+      durationMs,
+    };
+  }
+
+  lockCurrentPlayer(): boolean {
+    this.playerLock.unlock();
+    return Boolean(this.playerLock.lock(this.lastFrames).frame);
+  }
+
+  get playerLocked(): boolean {
+    return this.playerLock.locked;
   }
 
   close(): void {
     this.landmarker?.close();
     this.landmarker = undefined;
+    this.playerLock.unlock();
+    this.lastFrames = [];
   }
 
   private adaptRate(): void {
