@@ -10,32 +10,52 @@
     <div id="game-root"></div>
     <section id="start-screen" class="start-screen" aria-labelledby="start-title">
       <div id="menu-layout" class="menu-layout">
-      <div class="start-card">
-        <div id="start-intro" class="start-intro">
-          <span class="start-kicker">MOTION ADVENTURE</span>
-          <h1 id="start-title">Kawan Ceria Sofea</h1>
-          <p>Move together, collect surprises, and race through a cheerful endless world.</p>
-          <button id="start-button" class="start-button" type="button">Start adventure</button>
-        </div>
-        <div id="pet-selection" class="pet-selection" hidden>
-          <span class="start-kicker">CHOOSE YOUR RUNNER</span>
-          <h2>Pick one pet</h2>
-          <div class="pet-grid" role="list" aria-label="Playable pets">
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-cat.glb" data-pet-name="Cat"><span>🐱</span><strong>Cat</strong></button>
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-dog.glb" data-pet-name="Dog"><span>🐶</span><strong>Dog</strong></button>
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-penguin.glb" data-pet-name="Penguin"><span>🐧</span><strong>Penguin</strong></button>
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-tiger.glb" data-pet-name="Tiger"><span>🐯</span><strong>Tiger</strong></button>
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-elephant.glb" data-pet-name="Elephant"><span>🐘</span><strong>Elephant</strong></button>
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-lion.glb" data-pet-name="Lion"><span>🦁</span><strong>Lion</strong></button>
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-cow.glb" data-pet-name="Cow"><span>🐮</span><strong>Cow</strong></button>
-            <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-fox.glb" data-pet-name="Fox"><span>🦊</span><strong>Fox</strong></button>
+        <div class="start-card">
+          <div id="game-selection" class="game-selection">
+            <span class="start-kicker">SELECT MINI-GAME</span>
+            <h2>Pick a game mode</h2>
+            <div class="game-mode-grid">
+              <button id="select-runner-btn" class="game-mode-card active" type="button">
+                <span class="game-mode-icon">🏃‍♂️</span>
+                <div class="game-mode-info">
+                  <strong>Kawan Ceria Sofea</strong>
+                  <p>3D motion endless runner. Lean, jump, and crouch through obstacles!</p>
+                </div>
+              </button>
+              <button id="select-ninja-btn" class="game-mode-card" type="button">
+                <span class="game-mode-icon">🍉</span>
+                <div class="game-mode-info">
+                  <strong>Buah Ninja</strong>
+                  <p>Motion wrist slicing arcade! Swing your hands to slice flying fruits!</p>
+                </div>
+              </button>
+            </div>
           </div>
-          <p id="pet-load-status" class="pet-load-status" aria-live="polite">Every pet has identical moves and powers.</p>
+          <div id="start-intro" class="start-intro">
+            <span class="start-kicker">MOTION ADVENTURE</span>
+            <h1 id="start-title">Kawan Ceria Sofea</h1>
+            <p>Move together, collect surprises, and race through a cheerful endless world.</p>
+            <button id="start-button" class="start-button" type="button">Start adventure</button>
+          </div>
+          <div id="pet-selection" class="pet-selection" hidden>
+            <span class="start-kicker">CHOOSE YOUR RUNNER</span>
+            <h2>Pick one pet</h2>
+            <div class="pet-grid" role="list" aria-label="Playable pets">
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-cat.glb" data-pet-name="Cat"><span>🐱</span><strong>Cat</strong></button>
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-dog.glb" data-pet-name="Dog"><span>🐶</span><strong>Dog</strong></button>
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-penguin.glb" data-pet-name="Penguin"><span>🐧</span><strong>Penguin</strong></button>
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-tiger.glb" data-pet-name="Tiger"><span>🐯</span><strong>Tiger</strong></button>
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-elephant.glb" data-pet-name="Elephant"><span>🐘</span><strong>Elephant</strong></button>
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-lion.glb" data-pet-name="Lion"><span>🦁</span><strong>Lion</strong></button>
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-cow.glb" data-pet-name="Cow"><span>🐮</span><strong>Cow</strong></button>
+              <button class="pet-option" type="button" data-pet-url="/assets/pets/animal-fox.glb" data-pet-name="Fox"><span>🦊</span><strong>Fox</strong></button>
+            </div>
+            <p id="pet-load-status" class="pet-load-status" aria-live="polite">Every pet has identical moves and powers.</p>
+          </div>
         </div>
-      </div>
-      <div id="start-setup-slot" class="start-setup-slot">
-        <p class="setup-guide"><strong>Early setup</strong><span>Pair phone and check motion tracking before starting.</span></p>
-      </div>
+        <div id="start-setup-slot" class="start-setup-slot">
+          <p class="setup-guide"><strong>Early setup</strong><span>Pair phone and check motion tracking before starting.</span></p>
+        </div>
       </div>
     </section>
     <section id="countdown-screen" class="countdown-screen" aria-hidden="true" aria-live="assertive">

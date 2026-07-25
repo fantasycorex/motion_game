@@ -3,6 +3,23 @@ export type PickupSound = 'coin' | 'star' | 'multi-coin' | 'cake';
 const BGM_PATH = '/assets/audio/glade-sprint-64k.mp3';
 const MUTED_STORAGE_KEY = 'motion-game:audio-muted';
 
+const FRUIT_SOUND_FILES: Record<string, string> = {
+  watermelon: '/assets/fruits-sounds/Impact-Watermelon.wav',
+  orange: '/assets/fruits-sounds/Impact-Watermelon.wav',
+  apple: '/assets/fruits-sounds/Impact-Apple.wav',
+  banana: '/assets/fruits-sounds/Impact-Banana.wav',
+  pineapple: '/assets/fruits-sounds/Impact-Pineapple.wav',
+  coconut: '/assets/fruits-sounds/Impact-Coconut.wav',
+  strawberry: '/assets/fruits-sounds/Impact-Strawberry.wav',
+  avocado: '/assets/fruits-sounds/Impact-Avocado.wav',
+  lemon: '/assets/fruits-sounds/Impact-Lemon.wav',
+  bomb: '/assets/fruits-sounds/impact-bomb.wav',
+  'slice-1': '/assets/fruits-sounds/slice-1.wav',
+  'slice-2': '/assets/fruits-sounds/slice-2.wav',
+  'slice-3': '/assets/fruits-sounds/slice-3.wav',
+  'slice-4': '/assets/fruits-sounds/slice-4.wav',
+};
+
 export class GameAudio {
   readonly bgm = new Audio(BGM_PATH);
   private context?: AudioContext;
@@ -11,11 +28,30 @@ export class GameAudio {
   private paused = false;
   private mutedState = localStorage.getItem(MUTED_STORAGE_KEY) === 'true';
 
+  private readonly audioBuffers = new Map<string, AudioBuffer>();
+  private lastSwooshAt = 0;
+
   constructor() {
     this.bgm.loop = true;
     this.bgm.preload = 'auto';
     this.bgm.volume = 0.26;
     this.bgm.muted = this.mutedState;
+
+    void this.preloadFruitSounds();
+  }
+
+  private async preloadFruitSounds(): Promise<void> {
+    try {
+      const ctx = this.getContext();
+      for (const [key, url] of Object.entries(FRUIT_SOUND_FILES)) {
+        const res = await fetch(url);
+        const arrayBuffer = await res.arrayBuffer();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+        this.audioBuffers.set(key, audioBuffer);
+      }
+    } catch (e) {
+      console.warn('[GameAudio] Error preloading fruit audio files:', e);
+    }
   }
 
   get muted(): boolean {
@@ -34,6 +70,12 @@ export class GameAudio {
     this.bgm.playbackRate = 1;
     this.bgm.currentTime = 0;
     void this.tryStartBgm();
+  }
+
+  stopBgm(): void {
+    this.paused = true;
+    this.bgm.pause();
+    this.bgm.currentTime = 0;
   }
 
   toggleMuted(): boolean {
@@ -134,28 +176,52 @@ export class GameAudio {
     if (context.state !== 'running') return;
     this.playTone(context, 145, 0, 0.2, 'square', 0.1, 58);
     this.playTone(context, 310, 0.025, 0.13, 'sawtooth', 0.055, 92);
+  }
 
-    const duration = 0.16;
-    const buffer = context.createBuffer(
-      1,
-      Math.floor(context.sampleRate * duration),
-      context.sampleRate,
-    );
-    const samples = buffer.getChannelData(0);
-    for (let index = 0; index < samples.length; index += 1) {
-      samples[index] = (Math.random() * 2 - 1) * Math.pow(1 - index / samples.length, 2);
+  // Fruit Ninja Real SFX Playback
+  playBladeSwoosh(): void {
+    if (this.mutedState) return;
+    const now = performance.now();
+    if (now - this.lastSwooshAt < 180) return;
+    this.lastSwooshAt = now;
+
+    const sliceIdx = Math.floor(Math.random() * 4) + 1;
+    this.playBuffer(`slice-${sliceIdx}`, 0.32);
+  }
+
+  playFruitSliceImpact(fruitType: string): void {
+    if (this.mutedState) return;
+    this.playBuffer(fruitType, 0.42);
+  }
+
+  playSliceSound(): void {
+    this.playBladeSwoosh();
+  }
+
+  playExplosionSound(): void {
+    if (this.mutedState) return;
+    this.playBuffer('bomb', 0.45);
+  }
+
+  private playBuffer(key: string, volume = 1.0): void {
+    if (this.mutedState) return;
+    const ctx = this.getContext();
+    if (ctx.state === 'suspended') void ctx.resume();
+
+    const buffer = this.audioBuffers.get(key);
+    if (!buffer) return;
+
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      const gainNode = ctx.createGain();
+      gainNode.gain.value = volume;
+      source.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      source.start();
+    } catch {
+      // Ignore transient audio playback errors
     }
-    const source = context.createBufferSource();
-    const filter = context.createBiquadFilter();
-    const gain = context.createGain();
-    source.buffer = buffer;
-    filter.type = 'lowpass';
-    filter.frequency.value = 900;
-    gain.gain.value = 0.12;
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(context.destination);
-    source.start();
   }
 
   playRam(): void {

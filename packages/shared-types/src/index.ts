@@ -38,6 +38,22 @@ export interface MotionPointer {
   clientTime: number;
 }
 
+export interface HandPoint {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  confidence: number;
+}
+
+export interface HandLandmarkData {
+  protocolVersion: typeof PROTOCOL_VERSION;
+  clientTime: number;
+  sequence: number;
+  left: HandPoint | null;
+  right: HandPoint | null;
+}
+
 export interface RoomJoinRequest {
   protocolVersion: typeof PROTOCOL_VERSION;
   roomCode: string;
@@ -66,6 +82,7 @@ export interface ServerToClientEvents {
   'action:received': (event: ActionEvent) => void;
   'telemetry:received': (telemetry: PhoneTelemetry) => void;
   'pointer:received': (pointer: MotionPointer) => void;
+  'hand:received': (data: HandLandmarkData) => void;
   'latency:pong': (message: PingMessage) => void;
 }
 
@@ -74,6 +91,7 @@ export interface ClientToServerEvents {
   'action:send': (event: ActionEvent) => void;
   'telemetry:send': (telemetry: PhoneTelemetry) => void;
   'pointer:send': (pointer: MotionPointer) => void;
+  'hand:send': (data: HandLandmarkData) => void;
   'latency:ping': (message: PingMessage) => void;
 }
 
@@ -127,5 +145,29 @@ export function isMotionPointer(value: unknown): value is MotionPointer {
     candidate.confidence <= 1 &&
     typeof candidate.menuPose === 'boolean' &&
     typeof candidate.clientTime === 'number'
+  );
+}
+
+function isValidHandPoint(value: unknown): value is HandPoint {
+  if (!value || typeof value !== 'object') return false;
+  const hp = value as Partial<HandPoint>;
+  return (
+    typeof hp.x === 'number' &&
+    typeof hp.y === 'number' &&
+    typeof hp.vx === 'number' &&
+    typeof hp.vy === 'number' &&
+    typeof hp.confidence === 'number'
+  );
+}
+
+export function isHandLandmarkData(value: unknown): value is HandLandmarkData {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<HandLandmarkData>;
+  return (
+    candidate.protocolVersion === PROTOCOL_VERSION &&
+    typeof candidate.clientTime === 'number' &&
+    Number.isSafeInteger(candidate.sequence) &&
+    (candidate.left === null || isValidHandPoint(candidate.left)) &&
+    (candidate.right === null || isValidHandPoint(candidate.right))
   );
 }

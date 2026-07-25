@@ -2,6 +2,7 @@ import {
   PROTOCOL_VERSION,
   type ActionType,
   type ClientToServerEvents,
+  type HandLandmarkData,
   type MotionPointer,
   type PhoneTelemetry,
   type RoomState,
@@ -29,7 +30,7 @@ export class PhoneNetwork {
   constructor(private readonly callbacks: PhoneNetworkCallbacks) {
     this.socket = io({
       autoConnect: false,
-      transports: ['polling', 'websocket'],
+      transports: ['websocket', 'polling'],
       timeout: 8000,
       reconnection: true,
       reconnectionDelay: 750,
@@ -96,6 +97,11 @@ export class PhoneNetwork {
       protocolVersion: PROTOCOL_VERSION,
       clientTime: Date.now(),
     });
+  }
+
+  sendHandData(data: HandLandmarkData): void {
+    if (!this.socket.connected) return;
+    this.socket.emit('hand:send', data);
   }
 
   private startLatencyChecks(): void {

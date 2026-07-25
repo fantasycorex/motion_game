@@ -1,5 +1,6 @@
 import {
   GestureEngine,
+  HandTracker,
   StandingCalibrator,
   assessPoseFraming,
   isRecalibrationPose,
@@ -33,6 +34,7 @@ const trackingAlertText = requireElement('tracking-alert-text');
 
 const camera = new CameraController(video);
 const calibrator = new StandingCalibrator();
+const handTracker = new HandTracker();
 let detector: BrowserPoseDetector | null = null;
 let renderer: PoseRenderer | null = null;
 let profile = loadCalibration();
@@ -166,6 +168,9 @@ function handlePose(frame: PoseFrame): void {
   const framing = assessPoseFraming(frame);
   if (!isCalibrating) updateTrackingStatus(framing.status, framing.message);
   updateRecalibrationPose(frame);
+
+  const handData = handTracker.process(frame);
+  network.sendHandData(handData);
 
   const leftShoulder = frame.landmarks[11];
   const rightShoulder = frame.landmarks[12];

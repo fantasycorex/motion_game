@@ -1,6 +1,7 @@
 import {
   PROTOCOL_VERSION,
   isActionEvent,
+  isHandLandmarkData,
   isMotionPointer,
   isPhoneTelemetry,
   normalizeRoomCode,
@@ -78,6 +79,13 @@ export function setupSocketServer(io: MotionServer): void {
       if (!roomCode || role !== 'phone' || !isMotionPointer(pointer)) return;
       if (!limiter.allows(`${socket.id}:pointer`, 30)) return;
       socket.to(roomCode).emit('pointer:received', pointer);
+    });
+
+    socket.on('hand:send', (data) => {
+      const { roomCode, role } = socket.data;
+      if (!roomCode || role !== 'phone' || !isHandLandmarkData(data)) return;
+      if (!limiter.allows(`${socket.id}:hand`, 60)) return;
+      socket.to(roomCode).emit('hand:received', data);
     });
 
     socket.on('latency:ping', (message) => {

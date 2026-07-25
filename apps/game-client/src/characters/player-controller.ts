@@ -170,7 +170,11 @@ export class PlayerController {
     const translation = this.body.translation();
     const velocity = this.body.linvel();
     const targetX = LANE_POSITIONS[this.laneIndex] ?? 0;
-    const desiredXVelocity = THREE.MathUtils.clamp((targetX - translation.x) * 8, -10, 10);
+    const laneError = targetX - translation.x;
+    // Snap to target when very close to eliminate the floaty exponential tail.
+    const desiredXVelocity = Math.abs(laneError) < 0.08
+      ? laneError / Math.max(deltaSeconds, 1 / 120)
+      : THREE.MathUtils.clamp(laneError * 14, -16, 16);
     this.body.setLinvel({ x: desiredXVelocity, y: velocity.y, z: -this.forwardSpeed }, true);
     this.object.position.set(translation.x, translation.y, translation.z);
 
@@ -180,8 +184,8 @@ export class PlayerController {
       ? Math.sin(spinProgress * Math.PI * 7) * (1 - spinProgress) * 0.22
       : 0;
     const targetTilt =
-      THREE.MathUtils.clamp(-desiredXVelocity * 0.035, -0.24, 0.24) + hitWobble;
-    this.visual.rotation.z = THREE.MathUtils.damp(this.visual.rotation.z, targetTilt, 12, deltaSeconds);
+      THREE.MathUtils.clamp(-desiredXVelocity * 0.025, -0.28, 0.28) + hitWobble;
+    this.visual.rotation.z = THREE.MathUtils.damp(this.visual.rotation.z, targetTilt, 18, deltaSeconds);
     this.visual.rotation.y = spinProgress < 1 ? Math.PI * 4 * spinEase : 0;
     const bigScale = this.bigActive ? BIG_VISUAL_SCALE : 1;
     this.visual.scale.x = THREE.MathUtils.damp(this.visual.scale.x, bigScale, 4.5, deltaSeconds);

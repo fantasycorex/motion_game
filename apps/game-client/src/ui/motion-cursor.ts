@@ -43,6 +43,10 @@ export class MotionCursor {
   }
 
   update(pointer: MotionPointer): void {
+    if (document.body.classList.contains('fruit-ninja-active')) {
+      this.root.classList.remove('is-visible');
+      return;
+    }
     const now = performance.now();
     if (pointer.confidence < MIN_CONFIDENCE || now < this.manualOverrideUntil) return;
 
@@ -95,6 +99,11 @@ export class MotionCursor {
 
   private readonly animate = (now: number): void => {
     if (this.destroyed) return;
+    if (document.body.classList.contains('fruit-ninja-active')) {
+      this.root.classList.remove('is-visible');
+      requestAnimationFrame(this.animate);
+      return;
+    }
     const active =
       now >= this.manualOverrideUntil &&
       now - this.lastMotionAt <= POINTER_TIMEOUT_MS;

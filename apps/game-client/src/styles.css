@@ -356,3 +356,132 @@ button.motion-dwell-target {
   .start-setup-slot .hud.is-collapsed { top: auto; left: auto; width: 100%; }
   .controller-connect { align-items: center; }
 }
+
+/* Game Selection Cards */
+.game-selection { margin-bottom: 24px; }
+.game-mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 12px; }
+.game-mode-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 104px;
+  padding: 16px;
+  text-align: left;
+  color: #ddecff;
+  background: rgba(13, 29, 48, 0.72);
+  border: 2px solid rgba(88, 131, 172, 0.35);
+  border-radius: 20px;
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.2, 1.4, 0.45, 1), border-color 0.2s ease, background 0.2s ease;
+}
+.game-mode-card:hover, .game-mode-card.active {
+  transform: translateY(-3px) scale(1.02);
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(30, 68, 102, 0.9), rgba(15, 38, 64, 0.9));
+  border-color: #4de7c8;
+  box-shadow: 0 10px 30px rgba(77, 231, 200, 0.25);
+}
+.game-mode-icon { font-size: 2.6rem; line-height: 1; flex: 0 0 auto; }
+.game-mode-info strong { display: block; font-size: 1.05rem; font-weight: 900; color: #fff1a8; }
+.game-mode-info p { margin: 4px 0 0; font-size: 0.72rem; line-height: 1.35; color: rgba(222, 237, 255, 0.8); }
+
+@media (max-width: 650px) {
+  .game-mode-grid { grid-template-columns: 1fr; }
+  .game-mode-card { height: auto; padding: 14px; }
+}
+
+/* Fruit Ninja Floating Score & HUD Overlay */
+.fn-floating-score {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  font-size: 2.2rem;
+  font-weight: 1000;
+  letter-spacing: 0.05em;
+  text-shadow: 0 3px 0 #000, 0 0 12px rgba(255, 235, 59, 0.8);
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+}
+.fn-floating-score.is-combo {
+  font-size: 3rem;
+  color: #ffe082;
+  text-shadow: 0 4px 0 #d32f2f, 0 0 20px #ff6f00;
+}
+
+.fn-hud-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px 32px;
+}
+.fn-hud-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.fn-stat-card {
+  padding: 12px 20px;
+  background: rgba(11, 23, 38, 0.82);
+  border: 1px solid rgba(120, 160, 200, 0.3);
+  border-radius: 16px;
+  backdrop-filter: blur(12px);
+}
+.fn-stat-card.align-right { text-align: right; }
+.fn-stat-label { display: block; font-size: 0.65rem; font-weight: 900; letter-spacing: 0.15em; color: #8ba1b9; }
+.fn-stat-value { font-size: 1.8rem; font-weight: 1000; color: #4de7c8; text-shadow: 0 0 10px rgba(77, 231, 200, 0.4); }
+
+.fn-center-card { background: transparent; border: none; backdrop-filter: none; }
+.fn-combo-badge {
+  padding: 10px 24px;
+  font-size: 1.5rem;
+  font-weight: 1000;
+  color: #fff;
+  background: linear-gradient(135deg, #ff6f00, #ff1744);
+  border-radius: 999px;
+  box-shadow: 0 8px 25px rgba(255, 23, 68, 0.6);
+  animation: fn-badge-bounce 0.4s cubic-bezier(0.18, 1.25, 0.4, 1);
+}
+
+.fn-hud-bottom { display: flex; justify-content: space-between; align-items: center; }
+.fn-btn {
+  pointer-events: auto;
+  height: 48px;
+  padding: 0 24px;
+  font-size: 0.95rem;
+  font-weight: 900;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.fn-btn-secondary {
+  color: #ddecff;
+  background: rgba(40, 65, 93, 0.85);
+  border: 1px solid rgba(135, 180, 220, 0.4);
+}
+.fn-btn-secondary:hover { color: #06131b; background: #ffd985; transform: scale(1.05); }
+
+.fn-sliced-counter {
+  padding: 10px 18px;
+  font-size: 0.88rem;
+  color: #cde2f7;
+  background: rgba(11, 23, 38, 0.82);
+  border: 1px solid rgba(120, 160, 200, 0.3);
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+}
+.fn-sliced-counter strong { color: #ffeb3b; font-size: 1.1rem; }
+
+/* Fruit Ninja Active Overrides (hides runner HUD, keyboard help, pairing hud) */
+body.fruit-ninja-active .collectible-hud,
+body.fruit-ninja-active #keyboard-help,
+body.fruit-ninja-active #main-hud,
+body.fruit-ninja-active #pause-screen,
+body.fruit-ninja-active #turbo-status,
+body.fruit-ninja-active #big-status,
+body.fruit-ninja-active #slowdown-status {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

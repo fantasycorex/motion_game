@@ -14,7 +14,7 @@ export interface PoseDetection {
 
 export class BrowserPoseDetector {
   private landmarker?: PoseLandmarker;
-  private targetIntervalMs = 1000 / 24;
+  private targetIntervalMs = 1000 / 30;
   private lastInferenceAt = -Infinity;
   private durationAverage = 0;
   private readonly playerLock = new PlayerLock();
@@ -99,8 +99,8 @@ export class BrowserPoseDetector {
   }
 
   private adaptRate(): void {
-    if (this.durationAverage > 52) this.targetIntervalMs = 1000 / 15;
-    else if (this.durationAverage > 34) this.targetIntervalMs = 1000 / 20;
-    else this.targetIntervalMs = 1000 / 24;
+    if (this.durationAverage > 52) this.targetIntervalMs = 1000 / 18;
+    else if (this.durationAverage > 34) this.targetIntervalMs = 1000 / 24;
+    else this.targetIntervalMs = 1000 / 30;
   }
 }

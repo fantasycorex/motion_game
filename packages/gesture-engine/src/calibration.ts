@@ -93,6 +93,7 @@ export class StandingCalibrator {
     }
 
     const valid = this.samples.filter((sample) => sample !== null);
+    const noseSamples = valid.map((sample) => sample.nose?.x).filter((x): x is number => x !== undefined);
     const profile: CalibrationProfile = {
       createdAt: Date.now(),
       bodyScale: mean(valid.map((sample) => sample.bodyScale)),
@@ -100,6 +101,8 @@ export class StandingCalibrator {
       baselineShoulderY: mean(valid.map((sample) => sample.shoulder.y)),
       baselineShoulderX: mean(valid.map((sample) => sample.shoulder.x)),
       baselineHipX: mean(valid.map((sample) => sample.hip.x)),
+      baselineAnkleX: mean(valid.map((sample) => sample.ankle.x)),
+      baselineNoseX: noseSamples.length > 0 ? mean(noseSamples) : undefined,
       baselineKneeAngle: mean(valid.map((sample) => sample.kneeAngle)),
     };
     return {

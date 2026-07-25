@@ -19,6 +19,8 @@ export interface CalibrationProfile {
   baselineShoulderY: number;
   baselineShoulderX: number;
   baselineHipX: number;
+  baselineAnkleX?: number;
+  baselineNoseX?: number;
   baselineKneeAngle: number;
 }
 
