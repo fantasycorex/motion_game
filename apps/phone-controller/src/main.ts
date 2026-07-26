@@ -176,23 +176,31 @@ function handlePose(frame: PoseFrame): void {
   const rightShoulder = frame.landmarks[12];
   const leftWrist = frame.landmarks[15];
   const rightWrist = frame.landmarks[16];
-  if (rightWrist && frame.timestamp - lastPointerAt >= 50) {
+  const activeWrist =
+    rightWrist && rightWrist.visibility >= 0.35
+      ? rightWrist
+      : leftWrist && leftWrist.visibility >= 0.35
+        ? leftWrist
+        : null;
+
+  if (activeWrist && frame.timestamp - lastPointerAt >= 30) {
     const menuPose = Boolean(
       leftShoulder &&
       rightShoulder &&
       leftWrist &&
-      leftShoulder.visibility >= 0.55 &&
-      rightShoulder.visibility >= 0.55 &&
-      leftWrist.visibility >= 0.55 &&
-      rightWrist.visibility >= 0.55 &&
+      rightWrist &&
+      leftShoulder.visibility >= 0.45 &&
+      rightShoulder.visibility >= 0.45 &&
+      leftWrist.visibility >= 0.45 &&
+      rightWrist.visibility >= 0.45 &&
       leftWrist.y < leftShoulder.y - 0.025 &&
       rightWrist.y < rightShoulder.y - 0.025,
     );
     network.sendPointer({
       // Phone preview is mirrored, so mirror X for direct hand-to-cursor movement.
-      x: Math.max(0, Math.min(1, 1 - rightWrist.x)),
-      y: Math.max(0, Math.min(1, rightWrist.y)),
-      confidence: Math.max(0, Math.min(1, rightWrist.visibility)),
+      x: Math.max(0, Math.min(1, 1 - activeWrist.x)),
+      y: Math.max(0, Math.min(1, activeWrist.y)),
+      confidence: Math.max(0, Math.min(1, activeWrist.visibility)),
       menuPose,
     });
     lastPointerAt = frame.timestamp;
@@ -313,7 +321,17 @@ function hideTrackingAlert(): void {
 
 function showAction(action: ActionType): void {
   currentAction = action;
-  setText('detected-action', action.replaceAll('_', ' '));
+  const formatted =
+    action === 'LANE_LEFT_FAST'
+      ? 'LEAN LEFT FAST ⚡'
+      : action === 'LANE_RIGHT_FAST'
+        ? 'LEAN RIGHT FAST ⚡'
+        : action === 'LANE_LEFT'
+          ? 'LEAN LEFT'
+          : action === 'LANE_RIGHT'
+            ? 'LEAN RIGHT'
+            : action.replaceAll('_', ' ');
+  setText('detected-action', formatted);
   window.clearTimeout(actionResetTimer);
   actionResetTimer = window.setTimeout(() => {
     currentAction = 'NONE';

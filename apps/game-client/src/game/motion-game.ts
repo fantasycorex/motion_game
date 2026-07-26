@@ -8,6 +8,7 @@ import { EndlessTrack } from './endless-track.js';
 import { ImpactEffects } from './impact-effects.js';
 import { ObstacleManager } from './obstacle-manager.js';
 import { TurboEffects } from './turbo-effects.js';
+import { globalDevSettings } from './dev-settings.js';
 
 export class MotionGame {
   private readonly scene = new THREE.Scene();
@@ -48,9 +49,17 @@ export class MotionGame {
   private animationFrame = 0;
   private elapsedSeconds = 0;
   private lastProgressAt = 0;
+
+  // Relative camera offsets for smooth POV transitions without Z lag
+  private currentRelCamY = 5.2;
+  private currentRelCamZ = 10.5;
+  private currentRelLookY = 1.15;
+  private currentRelLookZ = -3.5;
+
   onPlayerState?: (state: string) => void;
   onCollect?: (event: CollectionEvent) => void;
   onProgress?: (distance: number) => void;
+  onSessionTime?: (seconds: number) => void;
   onTurbo?: (secondsRemaining: number) => void;
   onSlowdown?: (secondsRemaining: number) => void;
   onBig?: (secondsRemaining: number) => void;
@@ -111,7 +120,20 @@ export class MotionGame {
 
   applyAction(action: ActionType): void {
     if (this.paused || !this.runningStarted) return;
-    this.player.applyAction(action);
+
+    // Invert left/right controls during Frontal POV for natural screen-relative movement
+    const s = globalDevSettings.settings;
+    const isHeroPov = this.elapsedSeconds >= s.povStartTime && this.elapsedSeconds < (s.povStartTime + s.povDuration);
+    let effectiveAction = action;
+
+    if (isHeroPov) {
+      if (action === 'LANE_LEFT') effectiveAction = 'LANE_RIGHT';
+      else if (action === 'LANE_RIGHT') effectiveAction = 'LANE_LEFT';
+      else if (action === 'LANE_LEFT_FAST') effectiveAction = 'LANE_RIGHT_FAST';
+      else if (action === 'LANE_RIGHT_FAST') effectiveAction = 'LANE_LEFT_FAST';
+    }
+
+    this.player.applyAction(effectiveAction);
   }
 
   setPaused(paused: boolean): void {
@@ -154,18 +176,15 @@ export class MotionGame {
 
   private configureScene(): void {
     this.scene.background = this.dayBackground.clone();
-    this.scene.fog = new THREE.Fog(0x91d4d8, 35, 82);
+    this.scene.fog = new THREE.Fog(0x91d4d8, 50, 140); // Deep view distance fog
     this.camera.position.set(0, 6.15, 13.4);
     this.camera.lookAt(0, 3.05, -8.2);
 
     this.scene.add(this.hemisphereLight);
     this.keyLight.position.set(-4, 8, 5);
-    this.keyLight.color.setHex(0xffd8a8);
-    this.keyLight.intensity = 2.4;
-    this.keyLight.castShadow = false;
+    this.keyLight.target = this.keyTarget;
     this.scene.add(this.keyLight, this.keyTarget);
     this.scene.add(...this.roadLights);
-    this.keyLight.target = this.keyTarget;
 
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.shadowMap.enabled = false;
@@ -189,7 +208,7 @@ export class MotionGame {
       const idlePosition = this.player.position;
       this.track.update(idlePosition.z);
       this.environment.update(idlePosition.z, 0, delta, this.nightStrength);
-      this.updateCameraAndLight(idlePosition);
+      this.updateCameraAndLight(idlePosition, 0, delta);
       this.onPlayerState?.(this.player.status);
       this.renderer.render(this.scene, this.camera);
       this.animationFrame = requestAnimationFrame(this.animate);
@@ -197,6 +216,7 @@ export class MotionGame {
     }
     this.elapsedSeconds += delta;
     const elapsed = this.elapsedSeconds;
+    this.onSessionTime?.(elapsed);
     this.updateDayNight(elapsed, delta);
     this.world.timestep = delta;
     this.world.step();
@@ -246,7 +266,7 @@ export class MotionGame {
     this.onTurbo?.(this.player.turboSecondsRemaining);
     this.onSlowdown?.(this.player.slowdownSecondsRemaining);
     this.onBig?.(this.player.bigSecondsRemaining);
-    this.updateCameraAndLight(playerPosition);
+    this.updateCameraAndLight(playerPosition, elapsed, delta);
     this.onPlayerState?.(this.player.status);
     if (elapsed - this.lastProgressAt >= 0.2) {
       this.onProgress?.(Math.max(0, Math.floor(-playerPosition.z)));
@@ -256,19 +276,76 @@ export class MotionGame {
     this.animationFrame = requestAnimationFrame(this.animate);
   };
 
-  private updateCameraAndLight(playerPosition: THREE.Vector3): void {
-    this.camera.position.z = playerPosition.z + 13.4;
-    this.camera.lookAt(0, 3.05, playerPosition.z - 8.2);
-    this.keyLight.position.z = playerPosition.z + 5;
-    this.keyTarget.position.set(0, 0, playerPosition.z - 3);
+  private updateCameraAndLight(
+    playerPosition: THREE.Vector3,
+    elapsedSeconds: number,
+    deltaSeconds: number,
+  ): void {
+    const s = globalDevSettings.settings;
+    const isHeroPov = elapsedSeconds >= s.povStartTime && elapsedSeconds < (s.povStartTime + s.povDuration);
+
+    let targetRelCamY = s.normalPovHeight;
+    let targetRelCamZ = s.normalPovZoom;
+    let targetRelLookY = 1.15;
+    let targetRelLookZ = -3.5;
+
+    if (isHeroPov) {
+      // Zoomed out Frontal Camera: Positioned 24m ahead, higher Y for clear obstacle reaction time
+      targetRelCamY = s.heroPovHeight;
+      targetRelCamZ = -s.heroPovZoom;
+      targetRelLookY = 2.6;
+      targetRelLookZ = 8.0;
+    }
+
+    // Damp relative offsets smoothly for cinematic POV transitions
+    const dampSpeed = 0.65;
+    this.currentRelCamY = THREE.MathUtils.damp(
+      this.currentRelCamY,
+      targetRelCamY,
+      dampSpeed,
+      deltaSeconds,
+    );
+    this.currentRelCamZ = THREE.MathUtils.damp(
+      this.currentRelCamZ,
+      targetRelCamZ,
+      dampSpeed,
+      deltaSeconds,
+    );
+    this.currentRelLookY = THREE.MathUtils.damp(
+      this.currentRelLookY,
+      targetRelLookY,
+      dampSpeed,
+      deltaSeconds,
+    );
+    this.currentRelLookZ = THREE.MathUtils.damp(
+      this.currentRelLookZ,
+      targetRelLookZ,
+      dampSpeed,
+      deltaSeconds,
+    );
+
+    // Absolute camera position locks Z directly to playerPosition.z -> ZERO lag in Z position!
+    this.camera.position.set(0, this.currentRelCamY, playerPosition.z + this.currentRelCamZ);
+    this.camera.lookAt(0, this.currentRelLookY, playerPosition.z + this.currentRelLookZ);
+
+    // Adjust key light target position
+    if (isHeroPov) {
+      this.keyLight.position.set(4, 8, playerPosition.z - 5);
+      this.keyTarget.position.set(0, 0, playerPosition.z + 3);
+    } else {
+      this.keyLight.position.set(-4, 8, playerPosition.z + 5);
+      this.keyTarget.position.set(0, 0, playerPosition.z - 3);
+    }
     this.keyTarget.updateMatrixWorld();
     this.roadLights[0]?.position.set(-4.8, 2.1, playerPosition.z - 5.5);
     this.roadLights[1]?.position.set(4.8, 2.1, playerPosition.z - 10.5);
   }
 
   private updateDayNight(elapsedSeconds: number, deltaSeconds: number): void {
-    const cyclePosition = elapsedSeconds % 180;
-    const cycleTarget = cyclePosition >= 120 ? 1 : 0;
+    const s = globalDevSettings.settings;
+    const totalCycle = s.nightStartTime + s.nightDuration;
+    const cyclePosition = elapsedSeconds % Math.max(1, totalCycle);
+    const cycleTarget = cyclePosition >= s.nightStartTime ? 1 : 0;
     const target = this.nightPreviewOverride ?? cycleTarget;
     this.nightStrength = THREE.MathUtils.damp(
       this.nightStrength,

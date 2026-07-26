@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { globalDevSettings } from './dev-settings.js';
 
 const LANE_POSITIONS = [-2.4, 0, 2.4] as const;
 const WAVE_COUNT = 10;
@@ -39,7 +40,7 @@ const HEADLIGHT_MATERIAL = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
-interface ObstacleSlot {
+export interface ObstacleSlot {
   object: THREE.Group;
   model: THREE.Object3D;
   multiCoin: THREE.Group;
@@ -52,6 +53,8 @@ interface ObstacleSlot {
   phase: number;
   ramming: boolean;
   ramDirection: -1 | 1;
+  isVehicle: boolean;
+  driveSpeed: number;
 }
 
 interface ObstacleWave {
@@ -114,15 +117,32 @@ export class ObstacleManager {
           phase: waveIndex * 1.13 + slotIndex * 0.57,
           ramming: false,
           ramDirection: 1,
+          isVehicle: definition.vehicle,
+          driveSpeed: definition.vehicle ? 7.5 : 0,
         });
       }
 
       const wave = { object: waveObject, slots };
-      this.placeWave(wave, nextZ, 0);
+      this.placeWave(wave, nextZ, 0, true);
       nextZ -= this.spacingFor(0);
       this.waves.push(wave);
       this.object.add(waveObject);
     }
+  }
+
+  isPositionOccupied(x: number, z: number, marginZ = 3.2): boolean {
+    for (const wave of this.waves) {
+      const waveZ = wave.object.position.z;
+      for (const slot of wave.slots) {
+        if (!slot.active || slot.collided) continue;
+        const slotWorldZ = waveZ + slot.object.position.z;
+        const slotWorldX = slot.object.position.x;
+        if (Math.abs(slotWorldX - x) < 0.9 && Math.abs(slotWorldZ - z) < marginZ) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   update(
@@ -140,17 +160,31 @@ export class ObstacleManager {
     if (this.waves.length === 0) return;
     HEADLIGHT_MATERIAL.opacity = nightStrength * 0.95;
 
+    const s = globalDevSettings.settings;
+    const povStart = s.povStartTime;
+    const povEnd = povStart + s.povDuration;
+
+    // Safety window: First 10 seconds of gameplay + 3.5s buffer before transition, transition duration, and 3.5s buffer after transition
+    const isNoObstaclePhase =
+      elapsedSeconds < 10.0 ||
+      (elapsedSeconds >= povStart - 6.5 && elapsedSeconds <= povStart + 6.5) ||
+      (elapsedSeconds >= povEnd - 6.5 && elapsedSeconds <= povEnd + 6.5);
+
     let farthestZ = Math.min(...this.waves.map((wave) => wave.object.position.z));
     for (const wave of this.waves) {
-      if (wave.object.position.z > playerPosition.z + 12) {
+      if (wave.object.position.z > playerPosition.z + 14) {
         farthestZ -= this.spacingFor(elapsedSeconds);
-        this.placeWave(wave, farthestZ, elapsedSeconds);
+        this.placeWave(wave, farthestZ, elapsedSeconds, isNoObstaclePhase);
       }
 
-      const distanceZ = Math.abs(wave.object.position.z - playerPosition.z);
       for (const slot of wave.slots) {
         if (!slot.active) continue;
         slot.headlights.visible = nightStrength > 0.05 && !slot.ramming;
+
+        // Vehicle Movement along Z axis towards player
+        if (slot.isVehicle && !slot.ramming && !slot.collided) {
+          slot.object.position.z += slot.driveSpeed * deltaSeconds;
+        }
 
         if (slot.ramming) {
           slot.object.position.x += slot.ramDirection * deltaSeconds * 7.5;
@@ -163,7 +197,11 @@ export class ObstacleManager {
         slot.multiCoin.position.y =
           slot.clearHeight + 0.72 + Math.sin(elapsedSeconds * 3.6 + slot.phase) * 0.13;
 
-        const distanceX = Math.abs(slot.object.position.x - playerPosition.x);
+        const slotWorldZ = wave.object.position.z + slot.object.position.z;
+        const slotWorldX = slot.object.position.x;
+        const distanceZ = Math.abs(slotWorldZ - playerPosition.z);
+        const distanceX = Math.abs(slotWorldX - playerPosition.x);
+
         if (
           !slot.collided &&
           distanceZ < 0.95 &&
@@ -173,7 +211,7 @@ export class ObstacleManager {
           slot.collided = true;
           if (bigActive) {
             slot.ramming = true;
-            slot.ramDirection = slot.object.position.x < playerPosition.x ? -1 : 1;
+            slot.ramDirection = slotWorldX < playerPosition.x ? -1 : 1;
             onRam();
           } else {
             onHit();
@@ -207,13 +245,18 @@ export class ObstacleManager {
     }
   }
 
-  private placeWave(wave: ObstacleWave, z: number, elapsedSeconds: number): void {
+  private placeWave(
+    wave: ObstacleWave,
+    z: number,
+    elapsedSeconds: number,
+    clearTrack = false,
+  ): void {
     const difficulty = Math.min(
       MAX_DIFFICULTY_LEVEL,
       Math.floor(elapsedSeconds / 60),
     );
     const doubleChance = 0.12 + difficulty * 0.08;
-    const activeCount = this.random() < doubleChance ? 2 : 1;
+    const activeCount = clearTrack ? 0 : this.random() < doubleChance ? 2 : 1;
     const firstLane = Math.floor(this.random() * LANE_POSITIONS.length);
     const remainingLanes = [0, 1, 2].filter((lane) => lane !== firstLane);
     const secondLane = remainingLanes[Math.floor(this.random() * remainingLanes.length)] ?? 1;
@@ -224,19 +267,54 @@ export class ObstacleManager {
       if (!slot) continue;
       slot.active = index < activeCount;
       slot.object.visible = slot.active;
-      if (!slot.active) continue;
       const laneIndex = index === 0 ? firstLane : secondLane;
-      slot.object.position.x = LANE_POSITIONS[laneIndex] ?? 0;
-      slot.model.rotation.y = this.random() < 0.5 ? 0 : Math.PI;
+      let selectedX = LANE_POSITIONS[laneIndex] ?? 0;
+      if (slot.isVehicle) {
+        slot.model.rotation.y = 0; // Front bumper & headlights face player as vehicle drives forward towards them
+        slot.driveSpeed = 6.0 + this.random() * 5.0;
+
+        // Check if a stationary obstacle exists ahead on this lane
+        if (this.hasStationaryObstacleAhead(selectedX, z)) {
+          const clearLaneIdx = [0, 1, 2].find(
+            (lIdx) => !this.hasStationaryObstacleAhead(LANE_POSITIONS[lIdx] ?? 0, z),
+          );
+          if (clearLaneIdx !== undefined) {
+            selectedX = LANE_POSITIONS[clearLaneIdx] ?? selectedX;
+          } else {
+            slot.driveSpeed = 0; // Freeze drive speed if path blocked by stationary box/cone
+          }
+        }
+      } else {
+        slot.model.rotation.y = this.random() < 0.5 ? 0 : Math.PI;
+        slot.driveSpeed = 0;
+      }
+      slot.object.position.set(selectedX, 0, 0); // Reset local Z
       slot.headlights.rotation.y = slot.model.rotation.y;
       slot.model.rotation.z = 0;
       slot.collided = false;
       slot.ramming = false;
       slot.ramDirection = 1;
-      slot.coinActive = true;
+
+      // Multi-coin spawn rate from dev settings
+      const hasMultiCoin = this.random() < globalDevSettings.settings.multiCoinChance;
+      slot.coinActive = hasMultiCoin;
       slot.coinValue = 3 + Math.floor(this.random() * 8);
-      slot.multiCoin.visible = true;
+      slot.multiCoin.visible = hasMultiCoin;
     }
+  }
+
+  private hasStationaryObstacleAhead(laneX: number, waveZ: number, lookAheadZ = 45): boolean {
+    for (const wave of this.waves) {
+      const wZ = wave.object.position.z;
+      if (wZ > waveZ && wZ < waveZ + lookAheadZ) {
+        for (const slot of wave.slots) {
+          if (slot.active && !slot.isVehicle && Math.abs(slot.object.position.x - laneX) < 0.9) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   private spacingFor(elapsedSeconds: number): number {
@@ -244,7 +322,9 @@ export class ObstacleManager {
       MAX_DIFFICULTY_LEVEL,
       Math.floor(elapsedSeconds / 60),
     );
-    return 34 - difficulty * 3.2 + this.random() * 5;
+    const baseSpacing = 34 - difficulty * 3.2 + this.random() * 5;
+    const rate = Math.max(0.2, globalDevSettings.settings.obstacleSpawnRate);
+    return baseSpacing / rate;
   }
 
   private createMultiCoin(): THREE.Group {

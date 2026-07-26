@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { globalDevSettings } from './dev-settings.js';
 
 const LANE_POSITIONS = [-2.4, 0, 2.4] as const;
 const COIN_COUNT = 24;
@@ -32,6 +33,8 @@ export class CollectibleManager {
   private nextCakeSpawnAt = 0;
   private score = 0;
   private randomState = 0x5eed1234;
+
+  private isObstacleAt?: (x: number, z: number) => boolean;
 
   constructor() {
     const coinGeometry = new THREE.TorusGeometry(0.34, 0.1, 8, 20);
@@ -90,6 +93,10 @@ export class CollectibleManager {
     this.scheduleNextCake(0);
   }
 
+  setObstacleCheck(fn: (x: number, z: number) => boolean): void {
+    this.isObstacleAt = fn;
+  }
+
   update(
     playerPosition: THREE.Vector3,
     elapsedSeconds: number,
@@ -111,13 +118,13 @@ export class CollectibleManager {
         item.object.position.z - playerPosition.z,
       );
       if (coinVacuumRadius > 0 && vacuumDistance < coinVacuumRadius) {
-        const pull = 1 - Math.exp(-10 * deltaSeconds);
+        const pull = 1 - Math.exp(-22 * deltaSeconds);
         item.object.position.x = THREE.MathUtils.lerp(item.object.position.x, playerPosition.x, pull);
         item.object.position.y = THREE.MathUtils.lerp(item.object.position.y, playerPosition.y + 0.9, pull);
         item.object.position.z = THREE.MathUtils.lerp(item.object.position.z, playerPosition.z, pull);
       }
 
-      if (!this.isCollected(item, playerPosition)) continue;
+      if (!this.isCollected(item, playerPosition, coinVacuumRadius)) continue;
 
       this.score += 1;
       onCollect({ type: 'coin', points: 1, score: this.score });
@@ -166,42 +173,66 @@ export class CollectibleManager {
   }
 
   private placeCoinAhead(item: Collectible): void {
-    this.nextSpawnZ -= 4.2 + this.random() * 3.8;
-    const laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
-    item.object.position.set(
-      LANE_POSITIONS[laneIndex] ?? 0,
-      item.baseY,
-      this.nextSpawnZ,
-    );
+    const rate = Math.max(0.1, globalDevSettings.settings.coinSpawnRate);
+    this.nextSpawnZ -= (4.2 + this.random() * 3.8) / rate;
+    let laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
+    let posX = LANE_POSITIONS[laneIndex] ?? 0;
+
+    // Check if obstacle occupies this position, if so try another lane or shift Z
+    if (this.isObstacleAt?.(posX, this.nextSpawnZ)) {
+      const altLanes = [0, 1, 2].filter((l) => l !== laneIndex);
+      const altLane = altLanes[Math.floor(this.random() * altLanes.length)] ?? 0;
+      const altX = LANE_POSITIONS[altLane] ?? 0;
+      if (!this.isObstacleAt?.(altX, this.nextSpawnZ)) {
+        posX = altX;
+      } else {
+        this.nextSpawnZ -= 3.5; // Offset Z to clear obstacle
+      }
+    }
+
+    item.object.position.set(posX, item.baseY, this.nextSpawnZ);
   }
 
   private spawnStar(playerZ: number, elapsedSeconds: number): void {
-    const laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
-    this.star.object.position.set(
-      LANE_POSITIONS[laneIndex] ?? 0,
-      this.star.baseY,
-      playerZ - 16 - this.random() * 4,
-    );
+    let laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
+    // Spawn 48m to 78m ahead of player so star is viewable from a distance
+    let targetZ = playerZ - 48 - this.random() * 30;
+    let posX = LANE_POSITIONS[laneIndex] ?? 0;
+
+    if (this.isObstacleAt?.(posX, targetZ)) {
+      const altLanes = [0, 1, 2].filter((l) => l !== laneIndex);
+      const altLane = altLanes[Math.floor(this.random() * altLanes.length)] ?? 0;
+      posX = LANE_POSITIONS[altLane] ?? 0;
+    }
+
+    this.star.object.position.set(posX, this.star.baseY, targetZ);
     this.star.object.visible = true;
     this.scheduleNextStar(elapsedSeconds);
   }
 
   private scheduleNextStar(elapsedSeconds: number): void {
+    const rate = Math.max(0.1, globalDevSettings.settings.starSpawnRate);
     const delay = THREE.MathUtils.lerp(
       STAR_SPAWN_MIN_SECONDS,
       STAR_SPAWN_MAX_SECONDS,
       this.random(),
-    );
+    ) / rate;
     this.nextStarSpawnAt = elapsedSeconds + delay;
   }
 
   private spawnCake(playerZ: number, elapsedSeconds: number): void {
-    const laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
-    this.cake.object.position.set(
-      LANE_POSITIONS[laneIndex] ?? 0,
-      this.cake.baseY,
-      playerZ - 18 - this.random() * 7,
-    );
+    let laneIndex = Math.floor(this.random() * LANE_POSITIONS.length);
+    // Spawn 55m to 90m ahead of player so cake is viewable from a distance
+    let targetZ = playerZ - 55 - this.random() * 35;
+    let posX = LANE_POSITIONS[laneIndex] ?? 0;
+
+    if (this.isObstacleAt?.(posX, targetZ)) {
+      const altLanes = [0, 1, 2].filter((l) => l !== laneIndex);
+      const altLane = altLanes[Math.floor(this.random() * altLanes.length)] ?? 0;
+      posX = LANE_POSITIONS[altLane] ?? 0;
+    }
+
+    this.cake.object.position.set(posX, this.cake.baseY, targetZ);
     this.cake.object.visible = true;
     this.scheduleNextCake(elapsedSeconds);
   }
@@ -215,12 +246,16 @@ export class CollectibleManager {
     this.nextCakeSpawnAt = elapsedSeconds + delay;
   }
 
-  private isCollected(item: Collectible, playerPosition: THREE.Vector3): boolean {
+  private isCollected(item: Collectible, playerPosition: THREE.Vector3, coinVacuumRadius = 0): boolean {
     const playerCenterY = playerPosition.y + 0.9;
-    const verticalRange = item.type === 'star' ? 1.15 : item.type === 'cake' ? 1.1 : 0.95;
+    const isMagnetActive = coinVacuumRadius > 0 && item.type === 'coin';
+    const xRange = isMagnetActive ? 2.4 : 0.72;
+    const zRange = isMagnetActive ? 2.4 : 0.8;
+    const verticalRange = isMagnetActive ? 2.4 : item.type === 'star' ? 1.15 : item.type === 'cake' ? 1.1 : 0.95;
+
     return (
-      Math.abs(item.object.position.x - playerPosition.x) < 0.72 &&
-      Math.abs(item.object.position.z - playerPosition.z) < 0.8 &&
+      Math.abs(item.object.position.x - playerPosition.x) < xRange &&
+      Math.abs(item.object.position.z - playerPosition.z) < zRange &&
       Math.abs(item.object.position.y - playerCenterY) < verticalRange
     );
   }

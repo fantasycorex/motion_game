@@ -1,10 +1,14 @@
 import type { ActionType, HandLandmarkData } from '@motion-game/shared-types';
 import { GameAudio } from './audio/game-audio.js';
+import { BoxingGame } from './boxing/boxing-game.js';
 import { FruitSlicerGame, type GameMode } from './fruit-ninja/fruit-slicer-game.js';
 import { MotionGame } from './game/motion-game.js';
 import { TouchControls } from './input/touch-controls.js';
 import { GameNetwork } from './network/game-network.js';
 import { Hud } from './ui/hud.js';
+import { DevToolsUi } from './ui/dev-tools.js';
+import { CameraPreview } from './ui/camera-preview.js';
+import { globalDevSettings } from './game/dev-settings.js';
 import { MotionCursor } from './ui/motion-cursor.js';
 import './styles.css';
 
@@ -20,6 +24,7 @@ const connectButton = requiredElement<HTMLButtonElement>('connect-button');
 const startScreen = requiredElement<HTMLElement>('start-screen');
 const selectRunnerBtn = requiredElement<HTMLButtonElement>('select-runner-btn');
 const selectNinjaBtn = requiredElement<HTMLButtonElement>('select-ninja-btn');
+const selectBoxingBtn = requiredElement<HTMLButtonElement>('select-boxing-btn');
 const startIntro = requiredElement<HTMLElement>('start-intro');
 const startButton = requiredElement<HTMLButtonElement>('start-button');
 const petSelection = requiredElement<HTMLElement>('pet-selection');
@@ -38,7 +43,12 @@ const petButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.pet
 
 const audio = new GameAudio();
 const hud = new Hud();
-let activeGameMode: 'runner' | 'fruit-ninja' = 'runner';
+const devToolsUi = new DevToolsUi();
+devToolsUi.init();
+const cameraPreview = new CameraPreview();
+cameraPreview.init();
+
+let activeGameMode: 'runner' | 'fruit-ninja' | 'boxing' = 'runner';
 let activeGame: GameMode | undefined;
 let runnerGame: MotionGame | undefined;
 let gameLoading = false;
@@ -46,11 +56,7 @@ let turboWasActive = false;
 let bigWarningWasActive = false;
 let startToken = 0;
 
-const motionCursor = new MotionCursor(() => {
-  if (!runnerGame || runnerGame.isPaused || pauseButton.disabled) return false;
-  setPaused(true);
-  return true;
-});
+const motionCursor = new MotionCursor();
 
 const touchControls = new TouchControls(root, (action) => {
   if (!runnerGame || runnerGame.isPaused || pauseButton.disabled) return;
@@ -64,9 +70,13 @@ hud.bindAudioToggle(() => audio.toggleMuted(), audio.muted);
 
 const network = new GameNetwork({
   onConnection: (connected) => hud.setRelayConnected(connected),
-  onRoomState: (state) => hud.setRoomState(state),
+  onRoomState: (state) => {
+    hud.setRoomState(state);
+    cameraPreview.setPhoneConnected(state.phoneConnected);
+  },
   onAction: (event) => {
     runnerGame?.applyAction(event.type);
+    activeGame?.applyAction?.(event.type);
     hud.setAction(event.type);
   },
   onHandData: (data: HandLandmarkData) => {
@@ -87,6 +97,7 @@ selectRunnerBtn.addEventListener('click', () => {
   activeGameMode = 'runner';
   selectRunnerBtn.classList.add('active');
   selectNinjaBtn.classList.remove('active');
+  selectBoxingBtn.classList.remove('active');
   audio.start();
   startIntro.hidden = true;
   petSelection.hidden = false;
@@ -97,9 +108,20 @@ selectNinjaBtn.addEventListener('click', () => {
   activeGameMode = 'fruit-ninja';
   selectNinjaBtn.classList.add('active');
   selectRunnerBtn.classList.remove('active');
+  selectBoxingBtn.classList.remove('active');
   startIntro.hidden = true;
   petSelection.hidden = true;
   void startFruitNinja();
+});
+
+selectBoxingBtn.addEventListener('click', () => {
+  activeGameMode = 'boxing';
+  selectBoxingBtn.classList.add('active');
+  selectRunnerBtn.classList.remove('active');
+  selectNinjaBtn.classList.remove('active');
+  startIntro.hidden = true;
+  petSelection.hidden = true;
+  void startBoxingGame();
 });
 
 startButton.addEventListener('click', () => {
@@ -173,13 +195,21 @@ async function startRunnerGame(
     activeGame = createdGame;
     turboWasActive = false;
     bigWarningWasActive = false;
-    audio.restartBgm();
     document.body.append(mainHud);
     document.body.classList.remove('game-not-started');
     startScreen.classList.add('is-hidden');
-    motionCursor.setGameplayActive(true);
+    devToolsUi.setVisible(true);
+    motionCursor.setGameplayActive(false);
     touchControls.setEnabled(true);
+    // Reset developer settings to default for new game session
+    globalDevSettings.reset();
     createdGame.start();
+    devToolsUi.showPreStart(true);
+    await new Promise<void>((resolve) => {
+      devToolsUi.onStartRequested = resolve;
+    });
+    devToolsUi.showPreStart(false);
+    motionCursor.setGameplayActive(true);
     await runCountdown(createdGame, token);
     if (token !== startToken || runnerGame !== createdGame) return;
     createdGame.beginRun();
@@ -200,6 +230,7 @@ async function startFruitNinja(): Promise<void> {
   gameLoading = true;
   try {
     audio.stopBgm();
+    devToolsUi.setVisible(false);
     const ninjaGame = FruitSlicerGame.create(root, audio, () => returnToMainMenu());
     if (token !== startToken) {
       ninjaGame.destroy();
@@ -214,6 +245,30 @@ async function startFruitNinja(): Promise<void> {
     gameLoading = false;
   } catch (error) {
     console.error('Could not start Fruit Ninja.', error);
+    returnToMainMenu();
+  }
+}
+
+async function startBoxingGame(): Promise<void> {
+  const token = ++startToken;
+  gameLoading = true;
+  try {
+    audio.stopBgm();
+    devToolsUi.setVisible(false);
+    const boxingGame = BoxingGame.create(root, audio, () => returnToMainMenu());
+    if (token !== startToken) {
+      boxingGame.destroy();
+      return;
+    }
+    activeGame = boxingGame;
+    document.body.classList.add('boxing-active');
+    startScreen.classList.add('is-hidden');
+    motionCursor.setGameplayActive(false);
+    touchControls.setEnabled(false);
+    boxingGame.beginGame();
+    gameLoading = false;
+  } catch (error) {
+    console.error('Could not start Motion Boxing.', error);
     returnToMainMenu();
   }
 }
@@ -250,6 +305,7 @@ function bindGameEvents(createdGame: MotionGame): void {
     audio.playPickup(event.type);
   };
   createdGame.onProgress = (distance) => hud.setDistance(distance);
+  createdGame.onSessionTime = (seconds) => hud.setSessionTime(seconds);
   createdGame.onSlowdown = (secondsRemaining) => hud.setSlowdown(secondsRemaining);
   createdGame.onBig = (secondsRemaining) => {
     hud.setBig(secondsRemaining);
@@ -313,6 +369,7 @@ function returnToMainMenu(): void {
   countdownScreen.setAttribute('aria-hidden', 'true');
   document.body.classList.add('game-not-started');
   document.body.classList.remove('fruit-ninja-active');
+  document.body.classList.remove('boxing-active');
 
   motionCursor.setGameplayActive(false);
   touchControls.setEnabled(false);
@@ -327,6 +384,7 @@ function returnToMainMenu(): void {
   }
 
   startScreen.classList.remove('is-hidden');
+  devToolsUi.setVisible(true);
   petLoadStatus.textContent = 'Every pet has identical moves and powers.';
   for (const button of petButtons) {
     button.disabled = false;

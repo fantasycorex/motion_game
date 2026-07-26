@@ -1,9 +1,10 @@
 import type { MotionPointer } from '@motion-game/shared-types';
 
 const DWELL_DURATION_MS = 3000;
-const POINTER_TIMEOUT_MS = 650;
+const POINTER_TIMEOUT_MS = 1000;
 const MANUAL_OVERRIDE_MS = 1800;
-const MIN_CONFIDENCE = 0.45;
+const MIN_CONFIDENCE = 0.20;
+const TARGET_GRACE_MS = 350;
 
 export class MotionCursor {
   private readonly root: HTMLElement;
@@ -14,15 +15,13 @@ export class MotionCursor {
   private lastMotionAt = -Infinity;
   private manualOverrideUntil = -Infinity;
   private dwellStartedAt = 0;
-  private menuPoseStartedAt = 0;
-  private menuPoseActive = false;
-  private menuPoseTriggered = false;
+  private targetGraceUntil = 0;
   private gameplayActive = false;
-  private target?: HTMLButtonElement;
-  private completedTarget?: HTMLButtonElement;
+  private target?: HTMLElement;
+  private completedTarget?: HTMLElement;
   private destroyed = false;
 
-  constructor(private readonly onMenuPoseComplete: () => boolean = () => false) {
+  constructor() {
     this.root = document.createElement('div');
     this.root.className = 'motion-cursor';
     this.root.setAttribute('aria-hidden', 'true');
@@ -38,7 +37,6 @@ export class MotionCursor {
     this.progressRing = ring;
     document.body.append(this.root);
     document.addEventListener('pointerdown', this.handleManualPointer, true);
-    document.addEventListener('pointermove', this.handleManualPointer, true);
     requestAnimationFrame(this.animate);
   }
 
@@ -58,29 +56,17 @@ export class MotionCursor {
     this.hasPosition = true;
     this.lastMotionAt = now;
     this.root.style.transform = `translate3d(${this.x}px, ${this.y}px, 0)`;
-    if (this.gameplayActive) {
-      if (pointer.menuPose && !this.menuPoseActive) {
-        this.menuPoseActive = true;
-        this.menuPoseTriggered = false;
-        this.menuPoseStartedAt = now;
-        this.progressRing.style.strokeDashoffset = '1';
-      } else if (!pointer.menuPose) {
-        this.resetMenuPose();
-      }
-    }
   }
 
   setGameplayActive(active: boolean): void {
     this.gameplayActive = active;
     this.cancelDwell();
-    this.resetMenuPose();
     this.root.classList.remove('is-visible', 'is-menu-pose');
   }
 
   suspend(): void {
     this.manualOverrideUntil = performance.now() + MANUAL_OVERRIDE_MS;
     this.cancelDwell();
-    this.resetMenuPose();
     this.root.classList.remove('is-visible');
   }
 
@@ -88,7 +74,6 @@ export class MotionCursor {
     this.destroyed = true;
     this.cancelDwell();
     document.removeEventListener('pointerdown', this.handleManualPointer, true);
-    document.removeEventListener('pointermove', this.handleManualPointer, true);
     this.root.remove();
   }
 
@@ -107,23 +92,13 @@ export class MotionCursor {
     const active =
       now >= this.manualOverrideUntil &&
       now - this.lastMotionAt <= POINTER_TIMEOUT_MS;
+
     if (this.gameplayActive) {
-      if (!active && this.menuPoseActive) this.resetMenuPose();
-      const menuPoseVisible = active && this.menuPoseActive;
-      this.root.classList.toggle('is-visible', menuPoseVisible);
-      this.root.classList.toggle('is-menu-pose', menuPoseVisible);
-      this.root.classList.toggle('is-dwelling', menuPoseVisible);
-      if (menuPoseVisible && !this.menuPoseTriggered) {
-        const progress = Math.min(1, (now - this.menuPoseStartedAt) / DWELL_DURATION_MS);
-        this.progressRing.style.strokeDashoffset = String(1 - progress);
-        if (progress >= 1) {
-          if (this.onMenuPoseComplete()) this.menuPoseTriggered = true;
-          else this.menuPoseStartedAt = now;
-        }
-      }
+      this.root.classList.remove('is-visible', 'is-menu-pose', 'is-dwelling');
       requestAnimationFrame(this.animate);
       return;
     }
+
     this.root.classList.toggle('is-visible', active);
 
     if (!active) {
@@ -132,9 +107,14 @@ export class MotionCursor {
       return;
     }
 
-    const nextTarget = this.buttonAtCursor();
-    if (nextTarget !== this.target) {
-      this.setTarget(nextTarget);
+    const detected = this.buttonAtCursor();
+    if (detected) {
+      this.targetGraceUntil = now + TARGET_GRACE_MS;
+      if (detected !== this.target) {
+        this.setTarget(detected);
+      }
+    } else if (this.target && now > this.targetGraceUntil) {
+      this.setTarget(undefined);
     }
 
     if (this.target && this.target !== this.completedTarget) {
@@ -150,23 +130,23 @@ export class MotionCursor {
     requestAnimationFrame(this.animate);
   };
 
-  private buttonAtCursor(): HTMLButtonElement | undefined {
-    const button = document
+  private buttonAtCursor(): HTMLElement | undefined {
+    const candidate = document
       .elementsFromPoint(this.x, this.y)
-      .map((element) => element.closest<HTMLButtonElement>('button'))
-      .find((candidate) =>
+      .map((el) => el.closest<HTMLElement>('button, [role="button"], .start-button, .pet-option, .pre-start-button, #start-button, #pre-start-button'))
+      .find((el) =>
         Boolean(
-          candidate &&
-          !candidate.disabled &&
-          candidate.getAttribute('aria-hidden') !== 'true' &&
-          candidate.getClientRects().length > 0,
+          el &&
+          !(el as HTMLButtonElement).disabled &&
+          el.getAttribute('aria-hidden') !== 'true' &&
+          el.getClientRects().length > 0,
         ),
       );
-    if (button !== this.completedTarget) this.completedTarget = undefined;
-    return button ?? undefined;
+    if (candidate !== this.completedTarget) this.completedTarget = undefined;
+    return candidate ?? undefined;
   }
 
-  private setTarget(target: HTMLButtonElement | undefined): void {
+  private setTarget(target: HTMLElement | undefined): void {
     this.target?.classList.remove('motion-dwell-target');
     this.target = target;
     this.dwellStartedAt = performance.now();
@@ -178,14 +158,6 @@ export class MotionCursor {
   private cancelDwell(): void {
     this.completedTarget = undefined;
     this.setTarget(undefined);
-  }
-
-  private resetMenuPose(): void {
-    this.menuPoseActive = false;
-    this.menuPoseTriggered = false;
-    this.menuPoseStartedAt = 0;
-    this.root.classList.remove('is-menu-pose');
-    this.progressRing.style.strokeDashoffset = '1';
   }
 }
 

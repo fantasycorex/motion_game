@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const CHUNK_LENGTH = 28.8;
-const CHUNK_COUNT = 6;
+const CHUNK_COUNT = 14;
 const ROAD_WIDTH = 9;
 const SOURCE_TILE_SIZE = 3;
 const SOURCE_TILE_HEIGHT = 0.6;
@@ -36,9 +36,10 @@ export class EndlessTrack {
       }
     });
 
+    // Spawn 3 chunks behind player (+86.4m) and 11 chunks ahead (-316.8m)
     for (let index = 0; index < CHUNK_COUNT; index += 1) {
       const chunk = this.createChunk(roadTemplate);
-      chunk.position.z = -8 - index * CHUNK_LENGTH;
+      chunk.position.z = 86.4 - index * CHUNK_LENGTH;
       this.chunks.push(chunk);
       this.object.add(chunk);
     }
@@ -48,7 +49,7 @@ export class EndlessTrack {
     if (this.chunks.length === 0) return;
     let farthestZ = Math.min(...this.chunks.map((chunk) => chunk.position.z));
     for (const chunk of this.chunks) {
-      if (chunk.position.z > playerZ + CHUNK_LENGTH) {
+      if (chunk.position.z > playerZ + 86.4) {
         farthestZ -= CHUNK_LENGTH;
         chunk.position.z = farthestZ;
       }

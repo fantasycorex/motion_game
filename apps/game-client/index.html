@@ -29,6 +29,13 @@
                   <p>Motion wrist slicing arcade! Swing your hands to slice flying fruits!</p>
                 </div>
               </button>
+              <button id="select-boxing-btn" class="game-mode-card" type="button">
+                <span class="game-mode-icon">🥊</span>
+                <div class="game-mode-info">
+                  <strong>Tinju Motion</strong>
+                  <p>Arcade motion boxing! Punch targets, duck beams, and weave left/right!</p>
+                </div>
+              </button>
             </div>
           </div>
           <div id="start-intro" class="start-intro">
@@ -76,6 +83,10 @@
     <div id="big-screen" class="big-screen" aria-hidden="true"></div>
     <div id="impact-screen" class="impact-screen" aria-hidden="true"></div>
     <section class="collectible-hud" aria-label="Collected items" aria-live="polite">
+      <div id="timer-counter" class="collectible-counter timer-counter">
+        <span class="collectible-icon timer-icon" aria-hidden="true">⏱️</span>
+        <span class="counter-copy"><small>TIME</small><strong id="session-time">00:00</strong></span>
+      </div>
       <div id="coin-counter" class="collectible-counter coin-counter">
         <span class="collectible-icon coin-icon" aria-hidden="true"></span>
         <span class="counter-copy"><small>COINS</small><strong id="coin-count">0</strong></span>
@@ -99,7 +110,7 @@
       <div class="slowdown-title"><span>⚠ MOMENTUM LOST</span><strong id="slowdown-time">1.5s</strong></div>
       <div class="slowdown-meter"><i id="slowdown-fill"></i></div>
     </section>
-    <aside id="main-hud" class="hud">
+    <aside id="main-hud" class="hud is-collapsed">
       <div class="hud-header">
         <div><span class="eyebrow">KAWAN CERIA SOFEA</span><h1>Motion setup</h1></div>
         <div class="hud-header-actions">

@@ -2,21 +2,17 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { ActionType } from '@motion-game/shared-types';
+import { globalDevSettings } from '../game/dev-settings.js';
 
 const LANE_POSITIONS = [-2.4, 0, 2.4] as const;
 const FORWARD_SPEED = 7.2;
-const TURBO_MULTIPLIER = 1.875;
-const TURBO_DURATION_SECONDS = 6;
 const SLOWDOWN_MULTIPLIER = 0.5;
 const SLOWDOWN_DURATION_SECONDS = 1.5;
 const HIT_SPIN_DURATION_SECONDS = 0.9;
-const BIG_DURATION_SECONDS = 15;
 const BIG_VISUAL_SCALE = 2.15;
 const BIG_COIN_VACUUM_RADIUS = 6;
 const JUMP_VELOCITY = 11.4;
 const DANCE_TIME_SCALE = 0.62;
-const RUN_ACCELERATION_SECONDS = 3;
-const STARTING_SPEED_MULTIPLIER = 0.22;
 
 export class PlayerController {
   readonly object = new THREE.Group();
@@ -36,7 +32,6 @@ export class PlayerController {
   private bigRemaining = 0;
   private hitSpinElapsed = HIT_SPIN_DURATION_SECONDS;
   private currentSpeedMultiplier = 0;
-  private runningElapsed = 0;
 
   constructor(
     world: RAPIER.World,
@@ -93,6 +88,8 @@ export class PlayerController {
     }
   }
 
+  private runningElapsed = 0;
+
   startRunning(): void {
     if (this.running) return;
     this.running = true;
@@ -105,12 +102,12 @@ export class PlayerController {
   }
 
   activateTurbo(): void {
-    this.turboRemaining = TURBO_DURATION_SECONDS;
+    this.turboRemaining = globalDevSettings.settings.turboDuration;
     if (this.bigActive) this.playAnimation('run');
   }
 
   activateCakePower(): void {
-    this.bigRemaining = BIG_DURATION_SECONDS;
+    this.bigRemaining = globalDevSettings.settings.bigDuration;
     this.slowdownRemaining = 0;
     this.playAnimation(this.turboActive ? 'run' : this.defaultAnimation);
   }
@@ -139,6 +136,12 @@ export class PlayerController {
       case 'LANE_RIGHT':
         this.laneIndex = Math.min(LANE_POSITIONS.length - 1, this.laneIndex + 1);
         break;
+      case 'LANE_LEFT_FAST':
+        this.laneIndex = 0;
+        break;
+      case 'LANE_RIGHT_FAST':
+        this.laneIndex = LANE_POSITIONS.length - 1;
+        break;
     }
   }
 
@@ -149,17 +152,14 @@ export class PlayerController {
     this.slowdownRemaining = Math.max(0, this.slowdownRemaining - deltaSeconds);
     this.bigRemaining = Math.max(0, this.bigRemaining - deltaSeconds);
     if (this.running) this.runningElapsed += deltaSeconds;
-    const accelerationProgress = THREE.MathUtils.smoothstep(
-      this.runningElapsed,
-      0,
-      RUN_ACCELERATION_SECONDS,
-    );
-    const runningMultiplier = this.running
-      ? THREE.MathUtils.lerp(STARTING_SPEED_MULTIPLIER, 1, accelerationProgress)
+    const speedRamp = this.running
+      ? THREE.MathUtils.lerp(0.2, 1.0, THREE.MathUtils.smoothstep(this.runningElapsed, 0, 4.0))
       : 0;
+    const runningMultiplier = speedRamp;
+    const s = globalDevSettings.settings;
+    const baseSpeed = this.turboActive ? s.turboSpeed : s.normalRunSpeed;
     const targetSpeedMultiplier =
       runningMultiplier *
-      (this.turboActive ? TURBO_MULTIPLIER : 1) *
       (this.slowdownActive ? SLOWDOWN_MULTIPLIER : 1);
     this.currentSpeedMultiplier = THREE.MathUtils.damp(
       this.currentSpeedMultiplier,
@@ -175,7 +175,8 @@ export class PlayerController {
     const desiredXVelocity = Math.abs(laneError) < 0.08
       ? laneError / Math.max(deltaSeconds, 1 / 120)
       : THREE.MathUtils.clamp(laneError * 14, -16, 16);
-    this.body.setLinvel({ x: desiredXVelocity, y: velocity.y, z: -this.forwardSpeed }, true);
+    const calculatedZSpeed = baseSpeed * this.currentSpeedMultiplier;
+    this.body.setLinvel({ x: desiredXVelocity, y: velocity.y, z: -calculatedZSpeed }, true);
     this.object.position.set(translation.x, translation.y, translation.z);
 
     const spinProgress = Math.min(1, this.hitSpinElapsed / HIT_SPIN_DURATION_SECONDS);

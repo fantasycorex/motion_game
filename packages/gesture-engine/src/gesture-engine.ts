@@ -6,6 +6,8 @@ export interface GestureEngineOptions {
   minimumConfidence: number;
   mirroredPlayer: boolean;
   smoothingTimeMs: number;
+  leanEnterThreshold?: number;
+  leanFastThreshold?: number;
 }
 
 const DEFAULT_OPTIONS: GestureEngineOptions = {
@@ -16,24 +18,22 @@ const DEFAULT_OPTIONS: GestureEngineOptions = {
 
 // ──── Lean detection tuning ────
 // Primary threshold: how far the lean signal must go to fire a gesture.
-// Lower = more responsive, but more false positives from noise.
-const LEAN_ENTER_THRESHOLD = 0.032;
-// How close to center the raw lean must return before we can fire again.
-const LEAN_REARM_THRESHOLD = 0.024;
+const LEAN_ENTER_THRESHOLD = 0.035;
+// Exit threshold: lean must drop below this before the same direction can re-arm.
+// Higher than ENTER to create hysteresis band that prevents oscillation re-firing.
+const LEAN_EXIT_THRESHOLD = 0.022;
 // Minimum time the lean signal must stay beyond threshold before firing.
-const LEAN_HOLD_MS = 25;
-// After firing a lean event, minimum time before same-direction lean fires again.
-const LEAN_COOLDOWN_MS = 180;
-// When switching directions (left→right), allow immediate re-arm without
-// waiting for neutral; the direction reversal itself is the intent signal.
-const LEAN_DIRECTION_SWITCH_COOLDOWN_MS = 80;
+const LEAN_HOLD_MS = 40;
+// Universal cooldown for lean actions (prevents rapid double-firing).
+const LEAN_COOLDOWN_MS = 400;
 // Smoothing for lean signal: smaller = faster tracking of body movement.
-const LEAN_SMOOTHING_TIME_MS = 30;
+const LEAN_SMOOTHING_TIME_MS = 50;
+// Deep lean threshold: default 0.99 = OFF so normal leans strictly shift 1 lane at a time.
+// Can be lowered in Dev Tools if explicit fast end-to-end lane skipping is desired.
+const LEAN_FAST_THRESHOLD = 0.99;
 
 // ──── Other gesture tuning ────
 const JUMP_HOLD_MS = 35;
-// Auto-recenter only after 3 seconds of confirmed neutral standing.
-const RECENTER_DELAY_MS = 3000;
 
 export class GestureEngine {
   private readonly options: GestureEngineOptions;
@@ -46,18 +46,19 @@ export class GestureEngine {
   private baselineUpperX: number;
   private centerHipY: number;
   private centerLeanShift = 0;
-  private recenterCandidateAt = 0;
   private crouching = false;
   private crouchCandidateAt = 0;
   private standCandidateAt = 0;
   private jumpArmed = true;
   private jumpCandidateAt = 0;
   private lastJumpAt = -Infinity;
-  private leanArmed = true;
+  // Lean state: uses a strict state machine to guarantee 1 lean = 1 lane step.
+  // After firing, the body MUST return below EXIT threshold before same direction can fire again.
+  private leanState: 'idle' | 'confirming' | 'fired' = 'idle';
   private leanCandidate: 'left' | 'right' | null = null;
   private leanCandidateAt = 0;
   private lastLeanAt = -Infinity;
-  private lastLeanDirection: 'left' | 'right' | null = null;
+  private lastFiredDirection: 'left' | 'right' | null = null;
 
   constructor(
     private profile: CalibrationProfile,
@@ -84,16 +85,15 @@ export class GestureEngine {
     this.baselineUpperX = this.profile.baselineShoulderX;
     this.centerHipY = this.profile.baselineHipY;
     this.centerLeanShift = 0;
-    this.recenterCandidateAt = 0;
     this.crouching = false;
     this.crouchCandidateAt = 0;
     this.standCandidateAt = 0;
     this.jumpArmed = true;
     this.jumpCandidateAt = 0;
-    this.leanArmed = true;
+    this.leanState = 'idle';
     this.leanCandidate = null;
     this.leanCandidateAt = 0;
-    this.lastLeanDirection = null;
+    this.lastFiredDirection = null;
   }
 
   update(frame: PoseFrame): GestureResult {
@@ -104,7 +104,6 @@ export class GestureEngine {
       this.jumpCandidateAt = 0;
       this.leanCandidate = null;
       this.leanCandidateAt = 0;
-      this.recenterCandidateAt = 0;
       this.lastTimestamp = frame.timestamp;
       return { events: [], snapshot: this.snapshot(features?.confidence ?? 0, 0, 180, 0, 'neutral') };
     }
@@ -127,7 +126,8 @@ export class GestureEngine {
     const combinedLean = torsoLean * 0.5 + shoulderShift * 0.7 - this.centerLeanShift;
     this.rawLean = combinedLean * (this.options.mirroredPlayer ? 1 : -1);
 
-    // Smooth for display and state tracking, but use rawLean for threshold detection.
+    // Smooth for display, state tracking, AND threshold detection.
+    // Using smoothed signal prevents noisy raw frames from causing false triggers.
     this.smoothLean += leanAlpha * (this.rawLean - this.smoothLean);
 
     this.smoothHipY = this.smoothHipY === undefined ? features.hip.y : this.smoothHipY + alpha * (features.hip.y - this.smoothHipY);
@@ -139,43 +139,19 @@ export class GestureEngine {
 
     let hipHeight = (this.smoothHipY - this.centerHipY) / this.profile.bodyScale;
 
-    // Auto-recenter: ONLY when player is clearly standing neutral for a long time.
-    // Much stricter than before — requires leanArmed, small lean, small hip offset,
-    // low velocity, straight knees, AND 3 full seconds of continuous stability.
-    const stableNeutral =
-      !this.crouching &&
-      this.jumpArmed &&
-      this.leanArmed &&
-      Math.abs(this.rawLean) < 0.018 &&
-      Math.abs(hipHeight) < 0.055 &&
-      Math.abs(verticalVelocity) < 0.18 &&
-      features.kneeAngle > 158;
-
-    if (stableNeutral) {
-      if (this.recenterCandidateAt === 0) this.recenterCandidateAt = frame.timestamp;
-      if (frame.timestamp - this.recenterCandidateAt >= RECENTER_DELAY_MS) {
-        // Very slow recenter: tau=6000ms so adjustments are glacial.
-        const recenterAlpha = 1 - Math.exp(-dtMs / 6000);
-        const uncenteredLean = torsoLean * 0.5 + shoulderShift * 0.7;
-        const mirrored = uncenteredLean * (this.options.mirroredPlayer ? 1 : -1);
-        this.centerLeanShift += recenterAlpha * (mirrored - this.centerLeanShift);
-        this.centerHipY += recenterAlpha * (features.hip.y - this.centerHipY);
-        hipHeight = (this.smoothHipY - this.centerHipY) / this.profile.bodyScale;
-      }
-    } else {
-      this.recenterCandidateAt = 0;
-    }
+    // Baseline zero point is set once during standing calibration.
+    // Dynamic auto-recenter is disabled during gameplay to prevent baseline drift.
     const events: GestureEvent[] = [];
 
     this.detectSquat(frame.timestamp, hipHeight, features.kneeAngle, features.confidence, events);
-    this.detectJump(frame.timestamp, hipHeight, verticalVelocity, features.kneeAngle, features.confidence, events);
+    this.detectJump(frame.timestamp, hipHeight, verticalVelocity, features.kneeAngle, features.bothHandsUp, features.confidence, events);
     this.detectLean(frame.timestamp, features.confidence, events);
 
     let state: GestureSnapshot['state'] = 'neutral';
     if (!this.jumpArmed && hipHeight < -0.04) state = 'jumping';
     else if (this.crouching) state = 'crouching';
-    else if (!this.leanArmed && this.smoothLean > 0) state = 'leaning-left';
-    else if (!this.leanArmed && this.smoothLean < 0) state = 'leaning-right';
+    else if (this.leanState === 'fired' && this.smoothLean > 0) state = 'leaning-left';
+    else if (this.leanState === 'fired' && this.smoothLean < 0) state = 'leaning-right';
 
     return {
       events,
@@ -210,17 +186,16 @@ export class GestureEngine {
     }
   }
 
-  private detectJump(now: number, hipHeight: number, velocity: number, kneeAngle: number, confidence: number, events: GestureEvent[]): void {
+  private detectJump(now: number, hipHeight: number, velocity: number, kneeAngle: number, bothHandsUp: boolean, confidence: number, events: GestureEvent[]): void {
     const risingFast = velocity < -0.33;
     const clearlyAirborne = hipHeight < -0.075;
-    const jumpStarted = risingFast && clearlyAirborne;
+    const jumpStarted = (risingFast && clearlyAirborne) || bothHandsUp;
     const jumpCandidate =
       this.jumpArmed &&
       !this.crouching &&
-      clearlyAirborne &&
-      kneeAngle > 135 &&
+      (bothHandsUp || (clearlyAirborne && kneeAngle > 135)) &&
       (jumpStarted || this.jumpCandidateAt > 0);
-    if (jumpCandidate && now - this.lastJumpAt > 700) {
+    if (jumpCandidate && now - this.lastJumpAt > 600) {
       if (this.jumpCandidateAt === 0) this.jumpCandidateAt = now;
       if (now - this.jumpCandidateAt >= JUMP_HOLD_MS) {
         this.jumpArmed = false;
@@ -232,52 +207,88 @@ export class GestureEngine {
     } else {
       this.jumpCandidateAt = 0;
     }
-    if (!this.jumpArmed && hipHeight > -0.025 && Math.abs(velocity) < 0.4) this.jumpArmed = true;
+    if (!this.jumpArmed && !bothHandsUp && hipHeight > -0.025 && Math.abs(velocity) < 0.4) this.jumpArmed = true;
   }
 
+  /**
+   * Lean detection state machine:
+   *
+   *   IDLE ──(lean > ENTER_THRESHOLD for HOLD_MS)──> FIRED
+   *     ^                                                │
+   *     └──────(lean drops below EXIT_THRESHOLD)─────────┘
+   *
+   * Key guarantees:
+   * 1. ONE lean gesture = ONE lane step. Holding a lean NEVER auto-repeats.
+   * 2. After firing, the SAME direction cannot fire again until the lean signal
+   *    drops below EXIT_THRESHOLD (hysteresis prevents oscillation at boundary).
+   * 3. Switching to the OPPOSITE direction resets the state machine immediately
+   *    (player can lean left then lean right without returning to center).
+   * 4. Cooldown prevents rapid fire if body oscillates through center quickly.
+   */
   private detectLean(now: number, confidence: number, events: GestureEvent[]): void {
-    // Use rawLean (instantaneous, not smoothed) for threshold decisions.
-    // This makes detection far more responsive — smoothing was eating the signal.
-    const lean = this.rawLean;
-    const direction = lean > LEAN_ENTER_THRESHOLD ? 'left' : lean < -LEAN_ENTER_THRESHOLD ? 'right' : null;
-    const centered = Math.abs(lean) < LEAN_REARM_THRESHOLD;
+    // Use smoothed lean for threshold decisions to reject noisy spikes.
+    const lean = this.smoothLean;
+    const enterThreshold = this.options.leanEnterThreshold ?? LEAN_ENTER_THRESHOLD;
+    const fastThreshold = this.options.leanFastThreshold ?? LEAN_FAST_THRESHOLD;
+    const absLean = Math.abs(lean);
+    const direction: 'left' | 'right' | null = lean > enterThreshold ? 'left' : lean < -enterThreshold ? 'right' : null;
 
-    // Re-arm logic: two paths to re-arm.
-    if (!this.leanArmed) {
-      // Path 1: Return to center (normal re-arm).
-      if (centered) {
-        this.leanArmed = true;
+    // ── State: FIRED ── body has fired a lean and must return toward center to re-arm.
+    if (this.leanState === 'fired') {
+      // Same direction: only reset when lean drops below EXIT threshold (hysteresis).
+      if (this.lastFiredDirection === 'left' && lean < LEAN_EXIT_THRESHOLD) {
+        this.leanState = 'idle';
         this.leanCandidate = null;
+        this.lastFiredDirection = null;
+      } else if (this.lastFiredDirection === 'right' && lean > -LEAN_EXIT_THRESHOLD) {
+        this.leanState = 'idle';
+        this.leanCandidate = null;
+        this.lastFiredDirection = null;
       }
-      // Path 2: Direction switch — if lean signal has crossed center to the OTHER side
-      // and exceeds the enter threshold in opposite direction, re-arm immediately.
-      // This enables fast left→right→left without requiring a full neutral pause.
-      else if (direction !== null && direction !== this.lastLeanDirection) {
-        this.leanArmed = true;
+      // Opposite direction: allow immediate transition to new lean.
+      // e.g. player leans right (fires LANE_RIGHT), then leans left without centering.
+      if (direction !== null && direction !== this.lastFiredDirection) {
+        this.leanState = 'idle';
         this.leanCandidate = null;
+        this.lastFiredDirection = null;
+        // Fall through to IDLE processing below.
+      } else {
+        return;
       }
     }
 
-    // Cooldown check: use shorter cooldown for direction switches.
-    const cooldown = direction !== null && direction !== this.lastLeanDirection
-      ? LEAN_DIRECTION_SWITCH_COOLDOWN_MS
-      : LEAN_COOLDOWN_MS;
+    // ── State: IDLE ── waiting for lean signal to cross entry threshold.
+    if (!direction) {
+      // Not leaning enough: reset any confirmation candidate.
+      this.leanCandidate = null;
+      this.leanCandidateAt = 0;
+      return;
+    }
 
-    if (!this.leanArmed || !direction || now - this.lastLeanAt < cooldown) return;
+    // Cooldown: prevent rapid fire from body oscillating through center.
+    if (now - this.lastLeanAt < LEAN_COOLDOWN_MS) return;
 
+    // Start or continue confirmation hold.
     if (this.leanCandidate !== direction) {
+      // Direction changed during confirmation: restart.
       this.leanCandidate = direction;
       this.leanCandidateAt = now;
       return;
     }
+
+    // ── State: CONFIRMING ── lean held in same direction, waiting for HOLD_MS.
     if (now - this.leanCandidateAt >= LEAN_HOLD_MS) {
-      this.leanArmed = false;
+      // Fire the lean event.
+      this.leanState = 'fired';
       this.lastLeanAt = now;
-      this.lastLeanDirection = direction;
+      this.lastFiredDirection = direction;
       this.leanCandidate = null;
-      const strength = clamp01((Math.abs(lean) - 0.025) / 0.08);
+      this.leanCandidateAt = 0;
+      const strength = clamp01((absLean - 0.025) / 0.08);
+      const fast = absLean >= fastThreshold;
+      const baseType = direction === 'left' ? 'LANE_LEFT' : 'LANE_RIGHT';
       events.push({
-        type: direction === 'left' ? 'LANE_LEFT' : 'LANE_RIGHT',
+        type: fast ? (`${baseType}_FAST` as 'LANE_LEFT_FAST' | 'LANE_RIGHT_FAST') : baseType,
         confidence: clamp01(confidence * 0.75 + strength * 0.25),
         timestamp: now,
       });
@@ -288,3 +299,4 @@ export class GestureEngine {
     return { confidence, hipHeight, kneeAngle, lean, state };
   }
 }
+

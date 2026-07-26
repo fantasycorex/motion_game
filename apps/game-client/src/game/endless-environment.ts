@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const CHUNK_LENGTH = 36;
-const CHUNK_COUNT = 6;
+const CHUNK_COUNT = 12;
 const ROAD_HALF_WIDTH = 4.5;
 const GROUND_WIDTH = 15;
 const ASSET_ROOT = '/assets/platformer-kit/Models/GLB%20format';
@@ -247,7 +247,7 @@ export class EndlessEnvironment {
 
     for (let index = 0; index < CHUNK_COUNT; index += 1) {
       const chunk = this.createChunk(assets, index);
-      chunk.position.z = -8 - index * CHUNK_LENGTH;
+      chunk.position.z = 108 - index * CHUNK_LENGTH;
       this.chunks.push(chunk);
       this.object.add(chunk);
     }
@@ -287,7 +287,7 @@ export class EndlessEnvironment {
       ? Math.min(...this.chunks.map((chunk) => chunk.position.z))
       : playerZ;
     for (const chunk of this.chunks) {
-      if (chunk.position.z > playerZ + CHUNK_LENGTH) {
+      if (chunk.position.z > playerZ + 108) {
         farthestZ -= CHUNK_LENGTH;
         chunk.position.z = farthestZ;
       }

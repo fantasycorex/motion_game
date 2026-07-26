@@ -203,6 +203,56 @@ export class GameAudio {
     this.playBuffer('bomb', 0.45);
   }
 
+  // Motion Boxing Audio Synthesis
+  playPunchHit(isPerfect = false): void {
+    if (this.mutedState) return;
+    const context = this.getContext();
+    if (context.state !== 'running') return;
+
+    // Heavy punch thud + high frequency impact snap
+    const baseFreq = isPerfect ? 160 : 120;
+    this.playTone(context, baseFreq, 0, 0.14, 'square', 0.22, 45);
+    this.playTone(context, baseFreq * 2.5, 0.01, 0.08, 'triangle', 0.18, 60);
+
+    if (isPerfect) {
+      this.playTone(context, 880, 0.02, 0.1, 'sine', 0.12, 1320);
+    }
+  }
+
+  playPunchWhoosh(): void {
+    if (this.mutedState) return;
+    const now = performance.now();
+    if (now - this.lastSwooshAt < 160) return;
+    this.lastSwooshAt = now;
+
+    const context = this.getContext();
+    if (context.state !== 'running') return;
+    this.playTone(context, 280, 0, 0.12, 'triangle', 0.1, 740);
+  }
+
+  playDodgeSuccess(): void {
+    if (this.mutedState) return;
+    const context = this.getContext();
+    if (context.state !== 'running') return;
+    this.playTone(context, 520, 0, 0.1, 'sine', 0.12, 780);
+    this.playTone(context, 780, 0.06, 0.12, 'triangle', 0.1, 1040);
+  }
+
+  playHitTaken(): void {
+    if (this.mutedState) return;
+    const context = this.getContext();
+    if (context.state !== 'running') return;
+    this.playTone(context, 90, 0, 0.25, 'sawtooth', 0.25, 30);
+  }
+
+  playGameOverSound(): void {
+    if (this.mutedState) return;
+    const context = this.getContext();
+    if (context.state !== 'running') return;
+    this.playTone(context, 350, 0, 0.25, 'sawtooth', 0.2, 180);
+    this.playTone(context, 220, 0.2, 0.4, 'square', 0.18, 90);
+  }
+
   private playBuffer(key: string, volume = 1.0): void {
     if (this.mutedState) return;
     const ctx = this.getContext();

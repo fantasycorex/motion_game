@@ -22,6 +22,7 @@ export interface PoseFeatures {
   ankle: Landmark;
   nose?: Landmark;
   kneeAngle: number;
+  bothHandsUp: boolean;
   bodyScale: number;
   confidence: number;
 }
@@ -37,6 +38,8 @@ export function extractPoseFeatures(frame: PoseFrame): PoseFeatures | null {
   const rightAnkle = get(frame.landmarks, INDEX.rightAnkle);
   const noseLandmark = get(frame.landmarks, 0);
   const nose = noseLandmark && noseLandmark.visibility >= 0.45 ? noseLandmark : undefined;
+  const leftWrist = get(frame.landmarks, 15);
+  const rightWrist = get(frame.landmarks, 16);
 
   if (!leftShoulder || !rightShoulder || !leftHip || !rightHip || !leftKnee || !rightKnee || !leftAnkle || !rightAnkle) {
     return null;
@@ -52,12 +55,24 @@ export function extractPoseFeatures(frame: PoseFrame): PoseFeatures | null {
     angle(rightHip, rightKnee, rightAnkle),
   ]);
 
+  const bothHandsUp = Boolean(
+    leftShoulder &&
+    rightShoulder &&
+    leftWrist &&
+    rightWrist &&
+    leftWrist.visibility >= 0.35 &&
+    rightWrist.visibility >= 0.35 &&
+    leftWrist.y < leftShoulder.y - 0.02 &&
+    rightWrist.y < rightShoulder.y - 0.02,
+  );
+
   return {
     shoulder,
     hip,
     ankle,
     nose,
     kneeAngle,
+    bothHandsUp,
     // Keep small, fully visible bodies usable. All gesture thresholds are
     // normalized, so a child does not need adult-sized screen coverage.
     bodyScale: Math.max(0.035, distance(shoulder, ankle)),

@@ -58,28 +58,44 @@ describe('GestureEngine', () => {
     expect(end.events.map((event) => event.type)).toContain('CROUCH_END');
   });
 
-  it('fires a lane action once until centered again', () => {
+  it('fires a lane action once until body returns to center', () => {
     const engine = new GestureEngine(profile, { smoothingTimeMs: 1 });
     engine.update(frame(0));
-    // lean=0.09 is clearly above 0.032 threshold, fires quickly
+    // lean=0.09 is clearly above 0.035 enter threshold
     engine.update(frame(50, 0.5, 0.09));
     const action = engine.update(frame(100, 0.5, 0.09));
     expect(action.events.map((event) => event.type)).toContain('LANE_LEFT');
-    // Same direction while disarmed: no duplicate fire
+    // Same direction while in 'fired' state: no duplicate fire
     expect(engine.update(frame(200, 0.5, 0.09)).events).toHaveLength(0);
-    // Return to center and switch direction
-    engine.update(frame(400));
-    engine.update(frame(500, 0.5, -0.09));
-    const opposite = engine.update(frame(600, 0.5, -0.09));
+    expect(engine.update(frame(600, 0.5, 0.09)).events).toHaveLength(0);
+    // Return to center (below EXIT_THRESHOLD=0.022)
+    engine.update(frame(650));
+    // After cooldown, switch direction
+    engine.update(frame(1100, 0.5, -0.09));
+    const opposite = engine.update(frame(1160, 0.5, -0.09));
     expect(opposite.events.map((event) => event.type)).toContain('LANE_RIGHT');
+  });
+
+  it('holding a lean never auto-repeats (prevents middle lane skip)', () => {
+    const engine = new GestureEngine(profile, { smoothingTimeMs: 1 });
+    engine.update(frame(0));
+    // Lean right and fire
+    engine.update(frame(50, 0.5, -0.08));
+    const fire = engine.update(frame(100, 0.5, -0.08));
+    expect(fire.events.map((e) => e.type)).toContain('LANE_RIGHT');
+    // Hold that exact lean for 2 full seconds — should NEVER fire again
+    for (let t = 200; t <= 2500; t += 100) {
+      const result = engine.update(frame(t, 0.5, -0.08));
+      expect(result.events).toHaveLength(0);
+    }
   });
 
   it('recognizes a small intentional lean', () => {
     const engine = new GestureEngine(profile, { smoothingTimeMs: 1 });
     engine.update(frame(0));
-    // lean=0.045 is above 0.032 threshold
-    engine.update(frame(40, 0.5, 0.045));
-    const action = engine.update(frame(80, 0.5, 0.045));
+    // lean=0.045 is above 0.035 threshold
+    engine.update(frame(50, 0.5, 0.045));
+    const action = engine.update(frame(100, 0.5, 0.045));
     expect(action.events.map((event) => event.type)).toContain('LANE_LEFT');
   });
 
@@ -87,10 +103,11 @@ describe('GestureEngine', () => {
     const engine = new GestureEngine(profile);
     engine.update(frame(0));
     // bodyShift=0.07 moves shoulders 0.07 from baseline.
-    // shoulderShift = 0.07/0.6 = 0.117 * 0.7 = 0.082 — well above 0.032 threshold.
+    // shoulderShift = 0.07/0.6 = 0.117 * 0.7 = 0.082 — well above 0.035 threshold.
+    // With smoothing, need enough frames to build up signal.
     engine.update(frame(33, 0.5, 0, false, 0.07));
-    // rawLean is used for detection, so fires here after LEAN_HOLD_MS (25ms) elapses.
-    const action = engine.update(frame(66, 0.5, 0, false, 0.07));
+    engine.update(frame(66, 0.5, 0, false, 0.07));
+    const action = engine.update(frame(99, 0.5, 0, false, 0.07));
     expect(action.events.map((event) => event.type)).toContain('LANE_LEFT');
   });
 
@@ -99,7 +116,7 @@ describe('GestureEngine', () => {
     engine.update(frame(0));
     // One frame with bodyShift, then immediately returns to center.
     engine.update(frame(33, 0.5, 0, false, 0.09));
-    // Back to center — the lean candidate resets because raw lean drops.
+    // Back to center — smoothed lean hasn't fully reached threshold, and candidate resets
     expect(engine.update(frame(66)).events).toHaveLength(0);
     expect(engine.update(frame(165)).events).toHaveLength(0);
   });
@@ -114,14 +131,15 @@ describe('GestureEngine', () => {
     // Feed initial frame with the same bias as calibration (lean=0.03 matches the shoulder offset)
     engine.update(frame(0, 0.5, 0.03));
     // Now lean further — should trigger
-    engine.update(frame(40, 0.5, 0.075));
-    const left = engine.update(frame(180, 0.5, 0.075));
+    engine.update(frame(50, 0.5, 0.075));
+    const left = engine.update(frame(200, 0.5, 0.075));
     expect(left.events.map((event) => event.type)).toContain('LANE_LEFT');
 
-    // Return toward biased center, then go opposite
-    engine.update(frame(420, 0.5, 0.03));
-    engine.update(frame(550, 0.5, -0.02));
-    const right = engine.update(frame(700, 0.5, -0.02));
+    // Return toward biased center (below EXIT threshold)
+    engine.update(frame(300, 0.5, 0.03));
+    // Go opposite after cooldown
+    engine.update(frame(700, 0.5, -0.02));
+    const right = engine.update(frame(800, 0.5, -0.02));
     expect(right.events.map((event) => event.type)).toContain('LANE_RIGHT');
   });
 
@@ -130,18 +148,24 @@ describe('GestureEngine', () => {
     engine.update(frame(0));
 
     // Quick lean left
-    engine.update(frame(33, 0.5, 0.06));
-    const left1 = engine.update(frame(66, 0.5, 0.06));
+    engine.update(frame(50, 0.5, 0.06));
+    const left1 = engine.update(frame(100, 0.5, 0.06));
     expect(left1.events.map((e) => e.type)).toContain('LANE_LEFT');
 
-    // Immediately switch to right (direction-switch re-arm)
-    engine.update(frame(166, 0.5, -0.06));
-    const right1 = engine.update(frame(280, 0.5, -0.06));
+    // Return to neutral (below EXIT threshold)
+    engine.update(frame(200, 0.5, 0.0));
+
+    // Switch to right after cooldown (400ms from fire at t=100, so t>=500)
+    engine.update(frame(520, 0.5, -0.06));
+    const right1 = engine.update(frame(580, 0.5, -0.06));
     expect(right1.events.map((e) => e.type)).toContain('LANE_RIGHT');
 
-    // Switch back to left again
-    engine.update(frame(380, 0.5, 0.06));
-    const left2 = engine.update(frame(480, 0.5, 0.06));
+    // Return to neutral
+    engine.update(frame(700, 0.5, 0.0));
+
+    // Switch back to left again after cooldown (400ms from fire at t=580, so t>=980)
+    engine.update(frame(1000, 0.5, 0.06));
+    const left2 = engine.update(frame(1060, 0.5, 0.06));
     expect(left2.events.map((e) => e.type)).toContain('LANE_LEFT');
   });
 
@@ -150,22 +174,37 @@ describe('GestureEngine', () => {
     engine.update(frame(0));
     const detected: string[] = [];
 
-    // Simulate 10 alternating lean gestures
-    let t = 33;
+    // Simulate 10 alternating lean gestures with sufficient cooldown and neutral return
+    let t = 50;
     for (let i = 0; i < 10; i++) {
       const lean = i % 2 === 0 ? 0.07 : -0.07;
       engine.update(frame(t, 0.5, lean));
-      t += 33;
+      t += 50;
       const result = engine.update(frame(t, 0.5, lean));
-      t += 33;
+      t += 50;
       for (const e of result.events) detected.push(e.type);
 
-      // Brief return to center
-      engine.update(frame(t));
-      t += 150;
+      // Return to neutral center (below EXIT threshold)
+      engine.update(frame(t, 0.5, 0.0));
+      t += 420;
     }
 
     // Should have detected at least 8 out of 10 gestures
     expect(detected.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('allows opposite direction without returning to center', () => {
+    const engine = new GestureEngine(profile, { smoothingTimeMs: 1 });
+    engine.update(frame(0));
+
+    // Lean left and fire
+    engine.update(frame(50, 0.5, 0.08));
+    const left = engine.update(frame(100, 0.5, 0.08));
+    expect(left.events.map((e) => e.type)).toContain('LANE_LEFT');
+
+    // Without returning to center, lean directly to right (after cooldown)
+    engine.update(frame(520, 0.5, -0.08));
+    const right = engine.update(frame(580, 0.5, -0.08));
+    expect(right.events.map((e) => e.type)).toContain('LANE_RIGHT');
   });
 });

@@ -6,6 +6,8 @@ export const ACTION_TYPES = [
   'CROUCH_END',
   'LANE_LEFT',
   'LANE_RIGHT',
+  'LANE_LEFT_FAST',
+  'LANE_RIGHT_FAST',
 ] as const;
 
 export type ActionType = (typeof ACTION_TYPES)[number];

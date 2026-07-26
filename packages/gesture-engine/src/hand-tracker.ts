@@ -94,8 +94,8 @@ export class HandTracker {
     const rawDist = Math.hypot(scaledX - previousState.x, scaledY - previousState.y);
     const instSpeed = rawDist / dt;
 
-    // Adaptive time constant: Fast speed = ~5ms tau (instant zero lag), Slow speed = ~30ms tau (no jitter)
-    const tau = instSpeed > 0.8 ? 0.005 : instSpeed > 0.3 ? 0.015 : 0.03;
+    // Adaptive time constant: Fast speed = ~5ms tau (instant zero lag), Slow speed = ~45ms tau (smooths jitter)
+    const tau = instSpeed > 0.8 ? 0.005 : instSpeed > 0.3 ? 0.018 : 0.045;
     const alpha = 1 - Math.exp(-dt / tau);
 
     const smoothX = previousState.x + alpha * (scaledX - previousState.x);

@@ -11,6 +11,7 @@ export class FruitNinjaHud {
     this.element.className = 'fn-hud-overlay';
     this.element.innerHTML = `
       <div class="fn-hud-top">
+        <button id="fn-top-menu-btn" class="fn-btn fn-btn-secondary fn-top-menu-btn" type="button">🏠 Menu Utama</button>
         <div class="fn-stat-card">
           <span class="fn-stat-label">SKOR</span>
           <strong id="fn-score-val" class="fn-stat-value">0</strong>
@@ -35,7 +36,9 @@ export class FruitNinjaHud {
     this.comboBadge = this.element.querySelector('#fn-combo-badge')!;
 
     const menuBtn = this.element.querySelector('#fn-menu-btn')!;
+    const topMenuBtn = this.element.querySelector('#fn-top-menu-btn')!;
     menuBtn.addEventListener('click', onBackToMenu);
+    topMenuBtn.addEventListener('click', onBackToMenu);
   }
 
   update(score: number, highScore: number, sliced: number): void {

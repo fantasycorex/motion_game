@@ -4,7 +4,7 @@ import type { BladePoint, LineSegment } from './types.js';
 
 const TRAIL_MAX_POINTS = 45;
 const TRAIL_LIFETIME_MS = 660;
-const MIN_MOVE_DIST = 0.12;
+const MIN_MOVE_DIST = 0.06;
 
 export class BladeRenderer {
   readonly group = new THREE.Group();

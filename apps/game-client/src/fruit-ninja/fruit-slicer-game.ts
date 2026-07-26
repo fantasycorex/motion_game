@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { HandLandmarkData } from '@motion-game/shared-types';
+import type { ActionType, HandLandmarkData, HandPoint } from '@motion-game/shared-types';
 import { GameAudio } from '../audio/game-audio.js';
 import { BladeRenderer } from './blade-renderer.js';
 import { detectSlices } from './collision-detector.js';
@@ -8,12 +8,24 @@ import { FruitSpawner } from './fruit-spawner.js';
 import { ScoreManager } from './score-manager.js';
 import { SliceEffects } from './slice-effects.js';
 
+/** Stored hand state for client-side interpolation between network frames. */
+interface InterpolatedHand {
+  /** Last received hand point from network. */
+  point: HandPoint;
+  /** performance.now() when this point was received. */
+  receivedAt: number;
+  /** Current interpolated screen position (0-1 normalized). */
+  x: number;
+  y: number;
+}
+
 export interface GameMode {
   beginGame?(): void;
   pause?(): void;
   resume?(): void;
   destroy(): void;
   applyHandData?(data: HandLandmarkData): void;
+  applyAction?(action: ActionType): void;
 }
 
 export class FruitSlicerGame implements GameMode {
@@ -37,6 +49,11 @@ export class FruitSlicerGame implements GameMode {
   private lastSpawnAt = 0;
   private elapsedGameTime = 0;
   private handSwooshActive = { left: false, right: false };
+
+  // Client-side interpolation state for each hand.
+  // Extrapolates position between network frames using velocity.
+  private leftHand: InterpolatedHand | null = null;
+  private rightHand: InterpolatedHand | null = null;
 
   private constructor(
     readonly root: HTMLElement,
@@ -132,8 +149,33 @@ export class FruitSlicerGame implements GameMode {
 
   applyHandData(data: HandLandmarkData): void {
     const now = performance.now();
-    this.bladeRenderer.updateHand('left', data.left, now);
-    this.bladeRenderer.updateHand('right', data.right, now);
+    // Store latest hand data for client-side interpolation.
+    // Don't push to blade renderer here — animate() handles it each frame.
+    if (data.left && data.left.confidence >= 0.4) {
+      if (this.leftHand) {
+        // Snap interpolated position to new real data.
+        this.leftHand.point = data.left;
+        this.leftHand.receivedAt = now;
+        this.leftHand.x = data.left.x;
+        this.leftHand.y = data.left.y;
+      } else {
+        this.leftHand = { point: data.left, receivedAt: now, x: data.left.x, y: data.left.y };
+      }
+    } else {
+      this.leftHand = null;
+    }
+    if (data.right && data.right.confidence >= 0.4) {
+      if (this.rightHand) {
+        this.rightHand.point = data.right;
+        this.rightHand.receivedAt = now;
+        this.rightHand.x = data.right.x;
+        this.rightHand.y = data.right.y;
+      } else {
+        this.rightHand = { point: data.right, receivedAt: now, x: data.right.x, y: data.right.y };
+      }
+    } else {
+      this.rightHand = null;
+    }
   }
 
   destroy(): void {
@@ -181,12 +223,51 @@ export class FruitSlicerGame implements GameMode {
     this.bladeRenderer.updateWorldPoint('right', worldX, worldY, performance.now());
   };
 
+  /**
+   * Interpolate a hand's position using its velocity.
+   * Clamps extrapolation to 80ms to prevent runaway drift.
+   */
+  private interpolateHand(hand: InterpolatedHand, now: number, side: 'left' | 'right'): void {
+    const age = now - hand.receivedAt;
+    // If data is too old (>300ms), treat as lost.
+    if (age > 300) {
+      this.bladeRenderer.updateHand(side, null, now);
+      return;
+    }
+    // Extrapolate using velocity, clamped to 80ms to prevent overshoot.
+    const extrapolateMs = Math.min(age, 80);
+    const dt = extrapolateMs / 1000;
+    const predX = Math.max(0, Math.min(1, hand.x + hand.point.vx * dt));
+    const predY = Math.max(0, Math.min(1, hand.y + hand.point.vy * dt));
+
+    this.bladeRenderer.updateHand(side, {
+      x: predX,
+      y: predY,
+      vx: hand.point.vx,
+      vy: hand.point.vy,
+      confidence: hand.point.confidence,
+    }, now);
+  }
+
   private animate = (): void => {
     if (!this.isRunning) return;
 
     const deltaSeconds = Math.min(this.clock.getDelta(), 1 / 20);
     const now = performance.now();
     this.elapsedGameTime += deltaSeconds;
+
+    // ── Interpolate hand positions each frame (60 FPS) ──
+    // Network data arrives at 18-30 FPS; this fills the gaps with velocity prediction.
+    if (this.leftHand) {
+      this.interpolateHand(this.leftHand, now, 'left');
+    } else {
+      this.bladeRenderer.updateHand('left', null, now);
+    }
+    if (this.rightHand) {
+      this.interpolateHand(this.rightHand, now, 'right');
+    } else {
+      this.bladeRenderer.updateHand('right', null, now);
+    }
 
     // Fruit Spawner 2x Spawn Rate Ramp
     const spawnIntervalMs = Math.max(350, 900 - Math.min(550, this.elapsedGameTime * 14));

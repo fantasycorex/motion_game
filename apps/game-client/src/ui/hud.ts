@@ -54,7 +54,7 @@ export class Hud {
       localStorage.setItem(storageKey, String(collapsed));
     };
 
-    setCollapsed(localStorage.getItem(storageKey) === 'true');
+    setCollapsed(localStorage.getItem(storageKey) !== 'false');
     toggle.addEventListener('click', () => setCollapsed(!panel.classList.contains('is-collapsed')));
   }
 
@@ -85,7 +85,25 @@ export class Hud {
   }
 
   setAction(action: ActionType): void {
-    element('detected-action').textContent = action.replaceAll('_', ' ');
+    const formatted =
+      action === 'LANE_LEFT_FAST'
+        ? 'LEAN LEFT FAST ⚡'
+        : action === 'LANE_RIGHT_FAST'
+          ? 'LEAN RIGHT FAST ⚡'
+          : action === 'LANE_LEFT'
+            ? 'LEAN LEFT'
+            : action === 'LANE_RIGHT'
+              ? 'LEAN RIGHT'
+              : action.replaceAll('_', ' ');
+    element('detected-action').textContent = formatted;
+  }
+
+  setSessionTime(elapsedSeconds: number): void {
+    const min = Math.floor(elapsedSeconds / 60);
+    const sec = Math.floor(elapsedSeconds % 60);
+    const minStr = String(min).padStart(2, '0');
+    const secStr = String(sec).padStart(2, '0');
+    element('session-time').textContent = `${minStr}:${secStr}`;
   }
 
   setPlayerState(state: string): void {
@@ -116,6 +134,7 @@ export class Hud {
     element('star-count').textContent = '0';
     element('score').textContent = '0';
     element('distance').textContent = '0 m';
+    element('session-time').textContent = '00:00';
     element('last-pickup').textContent = '—';
     element('player-state').textContent = 'standing · lane 2';
     this.displayedTurboTenths = -1;

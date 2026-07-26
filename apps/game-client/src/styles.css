@@ -99,7 +99,7 @@ body { margin: 0; overflow: hidden; }
 @keyframes impact-screen-flash { 0% { opacity: 0; transform: scale(1); } 14% { opacity: 1; transform: scale(1.015); } 100% { opacity: 0; transform: scale(1); } }
 @keyframes start-orbit { to { transform: rotate(360deg); } }
 @keyframes pet-loading { to { transform: translateY(-2px) scale(1.025); } }
-.hud { position: fixed; z-index: 2; top: 20px; left: 20px; width: min(380px, calc(100vw - 40px)); padding: 18px; border-radius: 18px; background: rgba(7, 17, 31, .86); border: 1px solid rgba(92, 130, 169, .35); box-shadow: 0 18px 55px rgba(0,0,0,.32); backdrop-filter: blur(16px); transition: width .22s ease, padding .22s ease, background .22s ease; }
+.hud { position: fixed; z-index: 2; top: 74px; left: 20px; width: min(380px, calc(100vw - 40px)); padding: 18px; border-radius: 18px; background: rgba(7, 17, 31, .86); border: 1px solid rgba(92, 130, 169, .35); box-shadow: 0 18px 55px rgba(0,0,0,.32); backdrop-filter: blur(16px); transition: width .22s ease, padding .22s ease, background .22s ease; }
 .hud-header { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
 .hud-header-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
 .hud-header-actions .status { max-width: 150px; }
@@ -473,7 +473,6 @@ button.motion-dwell-target {
 }
 .fn-sliced-counter strong { color: #ffeb3b; font-size: 1.1rem; }
 
-/* Fruit Ninja Active Overrides (hides runner HUD, keyboard help, pairing hud) */
 body.fruit-ninja-active .collectible-hud,
 body.fruit-ninja-active #keyboard-help,
 body.fruit-ninja-active #main-hud,
@@ -484,4 +483,226 @@ body.fruit-ninja-active #slowdown-status {
   display: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+/* Session Timer HUD Card */
+.timer-counter { color: #0d3844; background: linear-gradient(135deg, rgba(168,245,236,.94), rgba(77,231,200,.88)); }
+.timer-icon { display: flex; align-items: center; justify-content: center; font-size: 1.4rem; }
+
+/* Pre-Run Start Overlay */
+.pre-start-screen {
+  position: fixed;
+  z-index: 25;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 14, 28, 0.65);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+.pre-start-screen.is-active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.pre-start-card {
+  width: min(460px, 92vw);
+  padding: 36px 28px;
+  text-align: center;
+  color: #ecf4ff;
+  background: linear-gradient(145deg, rgba(15, 33, 58, 0.94), rgba(24, 48, 80, 0.92));
+  border: 1px solid rgba(120, 230, 215, 0.45);
+  border-radius: 28px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5), inset 0 1px rgba(255, 255, 255, 0.3);
+}
+.pre-start-kicker { display: block; color: #4de7c8; font-size: 0.7rem; font-weight: 900; letter-spacing: 0.2em; margin-bottom: 6px; }
+.pre-start-card h2 { margin: 4px 0 12px; font-size: 1.8rem; font-weight: 900; color: #fff1a8; }
+.pre-start-card p { margin: 0 0 24px; font-size: 0.82rem; line-height: 1.5; color: rgba(220, 235, 255, 0.8); }
+.pre-start-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 240px;
+  height: 60px;
+  padding: 0 32px;
+  color: #0b1c2d;
+  font-size: 1.15rem;
+  font-weight: 1000;
+  background: linear-gradient(135deg, #78efd9, #ffd56c);
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+  box-shadow: 0 10px 30px rgba(120, 239, 217, 0.4);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.pre-start-button:hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 14px 40px rgba(120, 239, 217, 0.6);
+}
+
+/* Top-Left Developer Tools Overlay Panel */
+.dev-tools-panel {
+  position: fixed;
+  z-index: 30;
+  top: 20px;
+  left: 20px;
+  pointer-events: auto;
+}
+.dev-tools-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  color: #78efd9;
+  font-size: 0.85rem;
+  font-weight: 900;
+  background: rgba(10, 28, 48, 0.88);
+  border: 1px solid rgba(120, 230, 215, 0.45);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.dev-tools-toggle:hover {
+  background: rgba(20, 50, 80, 0.95);
+  transform: translateY(-1px);
+}
+.dev-tools-drawer {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  width: 320px;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+  padding: 18px;
+  color: #ddecff;
+  background: rgba(9, 23, 40, 0.94);
+  border: 1px solid rgba(120, 230, 215, 0.35);
+  border-radius: 20px;
+  box-shadow: 0 16px 50px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(16px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+}
+.dev-tools-drawer.is-collapsed {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-10px) scale(0.95);
+}
+.dev-tools-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(120, 230, 215, 0.2);
+}
+.dev-tools-header h3 { margin: 0; font-size: 0.95rem; font-weight: 900; color: #fff1a8; }
+.dev-tools-close {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: rgba(220, 235, 255, 0.7);
+  font-size: 1.2rem;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.dev-tools-close:hover { color: #ffffff; }
+.dev-tools-content { display: grid; gap: 12px; }
+.dev-control-group { display: grid; gap: 4px; }
+.dev-control-group label { display: flex; justify-content: space-between; font-size: 0.75rem; font-weight: 700; color: rgba(220, 235, 255, 0.85); }
+.dev-control-group label strong { color: #78efd9; font-variant-numeric: tabular-nums; }
+.dev-control-group input[type="range"] {
+  width: 100%;
+  height: 6px;
+  accent-color: #78efd9;
+  cursor: pointer;
+}
+.dev-tools-reset {
+  margin-top: 6px;
+  height: 38px;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: rgba(255, 80, 100, 0.25);
+  border: 1px solid rgba(255, 100, 120, 0.4);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.dev-tools-reset:hover { background: rgba(255, 80, 100, 0.45); }
+
+/* Bottom-Right Live Camera Preview */
+.camera-preview-box {
+  position: fixed;
+  z-index: 32;
+  bottom: 80px;
+  right: 20px;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  background: rgba(9, 23, 40, 0.92);
+  border: 1px solid rgba(120, 230, 215, 0.45);
+  border-radius: 16px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(14px);
+  overflow: hidden;
+  pointer-events: auto;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+.camera-preview-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #78efd9;
+  background: rgba(5, 14, 28, 0.6);
+  border-bottom: 1px solid rgba(120, 230, 215, 0.2);
+}
+.camera-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4757;
+  box-shadow: 0 0 8px #ff4757;
+  animation: cameraPulse 1.5s infinite ease-in-out;
+}
+@keyframes cameraPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.85); }
+}
+.camera-video-wrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+  overflow: hidden;
+}
+.camera-video-wrapper video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+/* Fruit Ninja Top-Left Main Menu Button */
+.fn-top-menu-btn {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  z-index: 35;
+  padding: 8px 16px;
+  font-size: 0.85rem;
+  pointer-events: auto;
 }
