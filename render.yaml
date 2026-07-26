@@ -1,0 +1,40 @@
+services:
+  # ── Relay Server (WebSocket) ──────────────────────────────────────────────
+  - type: web
+    name: motion-game-server
+    runtime: node
+    region: singapore
+    plan: free
+    rootDir: .
+    buildCommand: npm install && npm run build -w @motion-game/shared-types && npm run build -w @motion-game/server
+    startCommand: node server/dist/index.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+    healthCheckPath: /health
+
+  # ── Game Client (Static Site) ─────────────────────────────────────────────
+  - type: web
+    name: motion-game-client
+    runtime: static
+    region: singapore
+    plan: free
+    rootDir: .
+    buildCommand: npm install && npm run build -w @motion-game/shared-types && npm run build -w @motion-game/game-client
+    staticPublishPath: apps/game-client/dist
+    envVars:
+      - key: VITE_RELAY_URL
+        sync: false   # You fill this in on Render dashboard after server deploys
+
+  # ── Phone Controller (Static Site) ───────────────────────────────────────
+  - type: web
+    name: motion-game-controller
+    runtime: static
+    region: singapore
+    plan: free
+    rootDir: .
+    buildCommand: npm install && npm run build -w @motion-game/shared-types && npm run build -w @motion-game/phone-controller
+    staticPublishPath: apps/phone-controller/dist
+    envVars:
+      - key: VITE_RELAY_URL
+        sync: false   # Same relay URL as game-client

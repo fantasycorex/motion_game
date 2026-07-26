@@ -28,7 +28,8 @@ export class PhoneNetwork {
   private roomCode = '';
 
   constructor(private readonly callbacks: PhoneNetworkCallbacks) {
-    this.socket = io({
+    const relayUrl = import.meta.env.VITE_RELAY_URL as string | undefined;
+    this.socket = io(relayUrl ?? '/', {
       autoConnect: false,
       transports: ['websocket', 'polling'],
       timeout: 8000,
