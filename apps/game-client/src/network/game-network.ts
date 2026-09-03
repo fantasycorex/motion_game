@@ -2,6 +2,7 @@ import {
   PROTOCOL_VERSION,
   type ActionEvent,
   type ClientToServerEvents,
+  type ControlMode,
   type HandLandmarkData,
   type MotionPointer,
   type PhoneTelemetry,
@@ -26,6 +27,7 @@ export class GameNetwork {
   private pingId = 0;
   private timer?: number;
   private roomCode = '';
+  private controlMode: ControlMode = 'full-body';
 
   constructor(private readonly callbacks: GameNetworkCallbacks) {
     const relayUrl = import.meta.env.VITE_RELAY_URL as string | undefined;
@@ -51,6 +53,11 @@ export class GameNetwork {
     this.socket.on('latency:pong', (message) => callbacks.onLatency(Math.max(0, performance.now() - message.sentAt)));
   }
 
+  setControlMode(mode: ControlMode): void {
+    this.controlMode = mode;
+    if (this.socket.connected) this.socket.emit('room:mode', mode);
+  }
+
   connect(roomCode: string): void {
     this.roomCode = roomCode;
     if (this.socket.connected) this.joinRoom();
@@ -58,7 +65,7 @@ export class GameNetwork {
   }
 
   private joinRoom(): void {
-    this.socket.emit('room:join', { protocolVersion: PROTOCOL_VERSION, roomCode: this.roomCode, role: 'game' }, (result) => {
+    this.socket.emit('room:join', { protocolVersion: PROTOCOL_VERSION, roomCode: this.roomCode, role: 'game', controlMode: this.controlMode }, (result) => {
       if (!result.ok) {
         this.callbacks.onError(result.error ?? 'Could not join room');
         return;

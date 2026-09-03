@@ -1,4 +1,5 @@
 import { distance, mean, midpoint } from './math.js';
+import type { ControlMode } from '@motion-game/shared-types';
 import type { PoseFrame } from './types.js';
 
 const LEFT_SHOULDER = 11;
@@ -21,7 +22,28 @@ export interface PlayerSelection {
   locked: boolean;
 }
 
-function descriptor(frame: PoseFrame): PlayerDescriptor | null {
+function seatedDescriptor(frame: PoseFrame): PlayerDescriptor | null {
+  const leftShoulder = frame.landmarks[LEFT_SHOULDER];
+  const rightShoulder = frame.landmarks[RIGHT_SHOULDER];
+  const leftWrist = frame.landmarks[15];
+  const rightWrist = frame.landmarks[16];
+  if (!leftShoulder || !rightShoulder || !leftWrist || !rightWrist) return null;
+  const required = [leftShoulder, rightShoulder, leftWrist, rightWrist];
+  if (mean(required.map((point) => point.visibility)) < 0.45) return null;
+  const shoulder = midpoint(leftShoulder, rightShoulder);
+  const wrist = midpoint(leftWrist, rightWrist);
+  const bodyScale = distance(leftShoulder, rightShoulder);
+  if (bodyScale < 0.08) return null;
+  return {
+    x: shoulder.x,
+    y: (shoulder.y + wrist.y) / 2,
+    bodyScale,
+    shoulderRatio: distance(leftShoulder, rightShoulder) / Math.max(bodyScale, 0.08),
+  };
+}
+
+function descriptor(frame: PoseFrame, mode: ControlMode): PlayerDescriptor | null {
+  if (mode === 'seated') return seatedDescriptor(frame);
   const leftShoulder = frame.landmarks[LEFT_SHOULDER];
   const rightShoulder = frame.landmarks[RIGHT_SHOULDER];
   const leftHip = frame.landmarks[LEFT_HIP];
@@ -75,6 +97,7 @@ function damp(current: number, next: number, alpha: number): number {
  */
 export class PlayerLock {
   private lockedDescriptor: PlayerDescriptor | null = null;
+  private mode: ControlMode = 'full-body';
 
   get locked(): boolean {
     return this.lockedDescriptor !== null;
@@ -84,9 +107,16 @@ export class PlayerLock {
     this.lockedDescriptor = null;
   }
 
-  lock(frames: PoseFrame[]): PlayerSelection {
+  setMode(mode: ControlMode): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    this.unlock();
+  }
+
+  lock(frames: PoseFrame[], mode: ControlMode = this.mode): PlayerSelection {
+    this.setMode(mode);
     const selection = this.selectBest(frames);
-    this.lockedDescriptor = selection.frame ? descriptor(selection.frame) : null;
+    this.lockedDescriptor = selection.frame ? descriptor(selection.frame, this.mode) : null;
     return { ...selection, locked: this.locked };
   }
 
@@ -97,7 +127,7 @@ export class PlayerLock {
     let bestDescriptor: PlayerDescriptor | null = null;
     let bestScore = Infinity;
     for (const [index, frame] of frames.entries()) {
-      const candidate = descriptor(frame);
+      const candidate = descriptor(frame, this.mode);
       if (!candidate) continue;
       const score = matchScore(this.lockedDescriptor as PlayerDescriptor, candidate);
       if (score < bestScore) {
@@ -124,7 +154,7 @@ export class PlayerLock {
     let bestIndex = -1;
     let bestQuality = -Infinity;
     frames.forEach((frame, index) => {
-      const candidate = descriptor(frame);
+      const candidate = descriptor(frame, this.mode);
       if (!candidate) return;
       const candidateQuality = quality(candidate);
       if (candidateQuality > bestQuality) {

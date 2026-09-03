@@ -706,3 +706,14 @@ body.fruit-ninja-active #slowdown-status {
   font-size: 0.85rem;
   pointer-events: auto;
 }
+
+/* Full-body versus seated upper-body tracking choice */
+.control-mode-selection { margin-top: 22px; padding-top: 18px; border-top: 1px solid rgba(84, 117, 142, .35); }
+.mode-label { display: block; color: #267f79; font-size: .68rem; font-weight: 950; letter-spacing: .18em; }
+.control-mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.control-mode-card { min-height: 92px; display: grid; align-content: center; gap: 6px; padding: 13px; text-align: left; color: #ddecff; background: rgba(13, 29, 48, .72); border: 2px solid rgba(88, 131, 172, .35); border-radius: 16px; cursor: pointer; transition: transform .18s ease, border-color .18s ease, background .18s ease; }
+.control-mode-card strong { color: #fff1a8; font-size: .82rem; }
+.control-mode-card span { color: rgba(222, 237, 255, .8); font-size: .67rem; line-height: 1.35; }
+.control-mode-card:hover, .control-mode-card.active { transform: translateY(-2px); background: linear-gradient(135deg, rgba(30, 68, 102, .9), rgba(15, 38, 64, .9)); border-color: #4de7c8; box-shadow: 0 8px 22px rgba(77, 231, 200, .2); }
+.mode-note { display: block; margin: 10px auto 0; max-width: 540px; color: #68758d; font-size: .65rem; line-height: 1.35; }
+@media (max-width: 650px) { .control-mode-grid { grid-template-columns: 1fr; } .control-mode-card { min-height: 78px; } }

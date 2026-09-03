@@ -59,3 +59,10 @@ input { min-width: 0; border-radius: 12px; border: 1px solid #355273; background
 .help-card summary { color: white; font-weight: 700; }
 .help-card li { margin: 8px 0; }
 @media (orientation: landscape) and (max-height: 600px) { .camera-stage { max-height: 55vh; aspect-ratio: 4 / 3; } }
+
+/* Tracking-mode-specific framing guides */
+.body-guide .seated-body-guide, .body-guide .seated-body-guide-label { display: none; }
+.body-guide[data-mode="seated"] { inset: 14% 13% 24%; }
+.body-guide[data-mode="seated"] .full-body-guide, .body-guide[data-mode="seated"] .full-body-guide-label { display: none; }
+.body-guide[data-mode="seated"] .seated-body-guide, .body-guide[data-mode="seated"] .seated-body-guide-label { display: block; }
+.body-guide[data-mode="seated"] .seated-body-guide-label { display: inline-block; }

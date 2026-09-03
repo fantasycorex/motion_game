@@ -1,4 +1,4 @@
-export { assessPoseFraming, StandingCalibrator } from './calibration.js';
+export { assessPoseFraming, assessUpperBodyFraming, StandingCalibrator, UpperBodyCalibrator } from './calibration.js';
 export type { CalibrationProgress, PoseFraming, PoseFramingStatus } from './calibration.js';
 export { extractPoseFeatures } from './features.js';
 export { GestureEngine } from './gesture-engine.js';

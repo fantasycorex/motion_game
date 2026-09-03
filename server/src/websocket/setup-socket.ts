@@ -1,4 +1,5 @@
 import {
+  CONTROL_MODES,
   PROTOCOL_VERSION,
   isActionEvent,
   isHandLandmarkData,
@@ -45,7 +46,13 @@ export function setupSocketServer(io: MotionServer): void {
         io.to(previousRoom).emit('room:state', rooms.state(previousRoom));
       }
 
-      const result = rooms.join(roomCode, request.role, socket.id);
+      const controlMode = request.controlMode ?? 'full-body';
+      if (!CONTROL_MODES.includes(controlMode)) {
+        callback({ ok: false, error: 'Invalid control mode' });
+        return;
+      }
+
+      const result = rooms.join(roomCode, request.role, socket.id, controlMode);
       if (!result.ok) {
         callback(result);
         return;
@@ -56,6 +63,12 @@ export function setupSocketServer(io: MotionServer): void {
       void socket.join(roomCode);
       callback({ ok: true, state: result.state });
       io.to(roomCode).emit('room:state', result.state);
+    });
+
+    socket.on('room:mode', (mode) => {
+      const { roomCode, role } = socket.data;
+      if (!roomCode || role !== 'game' || !CONTROL_MODES.includes(mode)) return;
+      io.to(roomCode).emit('room:state', rooms.setMode(roomCode, mode));
     });
 
     socket.on('action:send', (event) => {

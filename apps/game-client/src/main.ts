@@ -1,9 +1,10 @@
-import type { ActionType, HandLandmarkData } from '@motion-game/shared-types';
+import type { ActionType, ControlMode, HandLandmarkData } from '@motion-game/shared-types';
 import { GameAudio } from './audio/game-audio.js';
 import { BoxingGame } from './boxing/boxing-game.js';
 import { FruitSlicerGame, type GameMode } from './fruit-ninja/fruit-slicer-game.js';
 import { MotionGame } from './game/motion-game.js';
 import { TouchControls } from './input/touch-controls.js';
+import { SeatedRunnerHandControls } from './input/seated-runner-controls.js';
 import { GameNetwork } from './network/game-network.js';
 import { Hud } from './ui/hud.js';
 import { DevToolsUi } from './ui/dev-tools.js';
@@ -25,6 +26,8 @@ const startScreen = requiredElement<HTMLElement>('start-screen');
 const selectRunnerBtn = requiredElement<HTMLButtonElement>('select-runner-btn');
 const selectNinjaBtn = requiredElement<HTMLButtonElement>('select-ninja-btn');
 const selectBoxingBtn = requiredElement<HTMLButtonElement>('select-boxing-btn');
+const selectFullBodyBtn = requiredElement<HTMLButtonElement>('select-full-body-btn');
+const selectSeatedBtn = requiredElement<HTMLButtonElement>('select-seated-btn');
 const startIntro = requiredElement<HTMLElement>('start-intro');
 const startButton = requiredElement<HTMLButtonElement>('start-button');
 const petSelection = requiredElement<HTMLElement>('pet-selection');
@@ -49,6 +52,7 @@ const cameraPreview = new CameraPreview();
 cameraPreview.init();
 
 let activeGameMode: 'runner' | 'fruit-ninja' | 'boxing' = 'runner';
+let activeControlMode: ControlMode = 'full-body';
 let activeGame: GameMode | undefined;
 let runnerGame: MotionGame | undefined;
 let gameLoading = false;
@@ -57,6 +61,8 @@ let bigWarningWasActive = false;
 let startToken = 0;
 
 const motionCursor = new MotionCursor();
+
+const seatedRunnerControls = new SeatedRunnerHandControls();
 
 const touchControls = new TouchControls(root, (action) => {
   if (!runnerGame || runnerGame.isPaused || pauseButton.disabled) return;
@@ -81,6 +87,12 @@ const network = new GameNetwork({
   },
   onHandData: (data: HandLandmarkData) => {
     activeGame?.applyHandData?.(data);
+    if (activeGameMode === 'runner' && activeControlMode === 'seated' && runnerGame) {
+      seatedRunnerControls.update(data, (action) => {
+        runnerGame?.applyAction(action);
+        hud.setAction(action);
+      });
+    }
   },
   onTelemetry: (telemetry) => hud.setTelemetry(telemetry),
   onPointer: (pointer) => motionCursor.update(pointer),
@@ -91,6 +103,18 @@ const network = new GameNetwork({
 connectButton.addEventListener('click', () => network.connect(roomInput.value));
 network.connect(roomInput.value);
 void loadControllerUrls();
+
+// Control-mode selection Handler
+selectFullBodyBtn.addEventListener('click', () => setControlMode('full-body'));
+selectSeatedBtn.addEventListener('click', () => setControlMode('seated'));
+
+function setControlMode(mode: ControlMode): void {
+  activeControlMode = mode;
+  seatedRunnerControls.reset();
+  selectFullBodyBtn.classList.toggle('active', mode === 'full-body');
+  selectSeatedBtn.classList.toggle('active', mode === 'seated');
+  network.setControlMode(mode);
+}
 
 // Mini-Game Selection Handler
 selectRunnerBtn.addEventListener('click', () => {
@@ -201,6 +225,7 @@ async function startRunnerGame(
     devToolsUi.setVisible(true);
     motionCursor.setGameplayActive(false);
     touchControls.setEnabled(true);
+    seatedRunnerControls.reset();
     // Reset developer settings to default for new game session
     globalDevSettings.reset();
     createdGame.start();
@@ -212,6 +237,7 @@ async function startRunnerGame(
     motionCursor.setGameplayActive(true);
     await runCountdown(createdGame, token);
     if (token !== startToken || runnerGame !== createdGame) return;
+    seatedRunnerControls.reset();
     createdGame.beginRun();
     pauseButton.disabled = false;
     selectedButton.classList.remove('is-loading');
@@ -241,6 +267,7 @@ async function startFruitNinja(): Promise<void> {
     startScreen.classList.add('is-hidden');
     motionCursor.setGameplayActive(false);
     touchControls.setEnabled(false);
+    seatedRunnerControls.reset();
     ninjaGame.beginGame();
     gameLoading = false;
   } catch (error) {
@@ -265,6 +292,7 @@ async function startBoxingGame(): Promise<void> {
     startScreen.classList.add('is-hidden');
     motionCursor.setGameplayActive(false);
     touchControls.setEnabled(false);
+    seatedRunnerControls.reset();
     boxingGame.beginGame();
     gameLoading = false;
   } catch (error) {
@@ -331,7 +359,10 @@ function bindGameEvents(createdGame: MotionGame): void {
 
 function setPaused(paused: boolean): void {
   if (!runnerGame || pauseButton.disabled) return;
-  if (paused) touchControls.setEnabled(false);
+  if (paused) {
+    touchControls.setEnabled(false);
+    seatedRunnerControls.reset();
+  }
   runnerGame.setPaused(paused);
   if (!paused) touchControls.setEnabled(true);
   audio.setPaused(paused);
@@ -373,6 +404,7 @@ function returnToMainMenu(): void {
 
   motionCursor.setGameplayActive(false);
   touchControls.setEnabled(false);
+  seatedRunnerControls.reset();
   startSetupSlot.append(mainHud);
 
   if (activeGameMode === 'runner') {

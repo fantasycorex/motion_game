@@ -9,6 +9,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/coverage/**',
       'apps/phone-controller/public/mediapipe/**',
+      'scratch/**',
     ],
   },
   eslint.configs.recommended,

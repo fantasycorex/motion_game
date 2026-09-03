@@ -1,4 +1,5 @@
 import { FilesetResolver, PoseLandmarker, type PoseLandmarkerResult } from '@mediapipe/tasks-vision';
+import type { ControlMode } from '@motion-game/shared-types';
 import { PlayerLock, type Landmark, type PoseFrame } from '@motion-game/gesture-engine';
 
 const WASM_ROOT = '/mediapipe/wasm';
@@ -19,6 +20,7 @@ export class BrowserPoseDetector {
   private durationAverage = 0;
   private readonly playerLock = new PlayerLock();
   private lastFrames: PoseFrame[] = [];
+  private trackingMode: ControlMode = 'full-body';
 
   async initialize(): Promise<void> {
     const vision = await FilesetResolver.forVisionTasks(WASM_ROOT);
@@ -82,9 +84,14 @@ export class BrowserPoseDetector {
     };
   }
 
+  setTrackingMode(mode: ControlMode): void {
+    this.trackingMode = mode;
+    this.playerLock.setMode(mode);
+  }
+
   lockCurrentPlayer(): boolean {
     this.playerLock.unlock();
-    return Boolean(this.playerLock.lock(this.lastFrames).frame);
+    return Boolean(this.playerLock.lock(this.lastFrames, this.trackingMode).frame);
   }
 
   get playerLocked(): boolean {

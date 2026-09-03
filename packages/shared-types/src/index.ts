@@ -12,6 +12,8 @@ export const ACTION_TYPES = [
 
 export type ActionType = (typeof ACTION_TYPES)[number];
 export type PeerRole = 'phone' | 'game';
+export const CONTROL_MODES = ['full-body', 'seated'] as const;
+export type ControlMode = (typeof CONTROL_MODES)[number];
 
 export interface ActionEvent {
   protocolVersion: typeof PROTOCOL_VERSION;
@@ -60,12 +62,14 @@ export interface RoomJoinRequest {
   protocolVersion: typeof PROTOCOL_VERSION;
   roomCode: string;
   role: PeerRole;
+  controlMode?: ControlMode;
 }
 
 export interface RoomState {
   roomCode: string;
   phoneConnected: boolean;
   gameConnected: boolean;
+  controlMode: ControlMode;
 }
 
 export interface JoinResult {
@@ -81,6 +85,7 @@ export interface PingMessage {
 
 export interface ServerToClientEvents {
   'room:state': (state: RoomState) => void;
+  'room:mode': (mode: ControlMode) => void;
   'action:received': (event: ActionEvent) => void;
   'telemetry:received': (telemetry: PhoneTelemetry) => void;
   'pointer:received': (pointer: MotionPointer) => void;
@@ -90,6 +95,7 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   'room:join': (request: RoomJoinRequest, callback: (result: JoinResult) => void) => void;
+  'room:mode': (mode: ControlMode) => void;
   'action:send': (event: ActionEvent) => void;
   'telemetry:send': (telemetry: PhoneTelemetry) => void;
   'pointer:send': (pointer: MotionPointer) => void;

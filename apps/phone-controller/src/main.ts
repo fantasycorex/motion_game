@@ -2,13 +2,15 @@ import {
   GestureEngine,
   HandTracker,
   StandingCalibrator,
+  UpperBodyCalibrator,
   assessPoseFraming,
+  assessUpperBodyFraming,
   isRecalibrationPose,
   type CalibrationProfile,
   type PoseFrame,
   type PoseFramingStatus,
 } from '@motion-game/gesture-engine';
-import type { ActionType } from '@motion-game/shared-types';
+import type { ActionType, ControlMode } from '@motion-game/shared-types';
 import { CameraController } from './camera/camera-controller.js';
 import { PhoneNetwork } from './network/phone-network.js';
 import type { BrowserPoseDetector } from './pose/pose-detector.js';
@@ -18,6 +20,7 @@ import './styles.css';
 
 const CALIBRATION_KEY = 'motion-game-calibration-v1';
 const RECALIBRATION_HOLD_MS = 1600;
+const SEATED_CALIBRATION_KEY = 'motion-game-seated-calibration-v1';
 
 const video = requireElement<HTMLVideoElement>('camera');
 const canvas = requireElement<HTMLCanvasElement>('pose-overlay');
@@ -31,9 +34,11 @@ const connectionBadge = requireElement('connection-badge');
 const bodyGuide = requireElement('body-guide');
 const trackingAlert = requireElement('tracking-alert');
 const trackingAlertText = requireElement('tracking-alert-text');
+const trackingMode = requireElement('tracking-mode');
 
 const camera = new CameraController(video);
 const calibrator = new StandingCalibrator();
+const seatedCalibrator = new UpperBodyCalibrator();
 const handTracker = new HandTracker();
 let detector: BrowserPoseDetector | null = null;
 let renderer: PoseRenderer | null = null;
@@ -54,6 +59,8 @@ let lastPointerAt = 0;
 let lastPoseAt = 0;
 let recalibrationPoseStartedAt = 0;
 let trackingAlertTimer = 0;
+let controlMode: ControlMode = 'full-body';
+let seatedCalibrated = loadSeatedCalibration();
 
 const network = new PhoneNetwork({
   onConnecting: () => {
@@ -75,6 +82,7 @@ const network = new PhoneNetwork({
     connectButton.textContent = connected ? 'Reconnect' : 'Reconnecting…';
   },
   onRoomState: (state) => {
+    setControlMode(state.controlMode ?? 'full-body');
     connectionBadge.textContent = state.gameConnected ? 'Game paired' : 'Waiting for game';
     connectionBadge.className = `badge ${state.gameConnected ? 'online' : 'waiting'}`;
     connectButton.disabled = false;
@@ -98,6 +106,7 @@ cameraButton.addEventListener('click', async () => {
       import('./pose/pose-renderer.js'),
     ]);
     detector ??= new BrowserPoseDetector();
+    detector.setTrackingMode(controlMode);
     renderer ??= new PoseRenderer(canvas);
     await camera.start();
     isCameraRunning = true;
@@ -140,7 +149,7 @@ function loop(now: number): void {
     markInference(now);
     if (detection.frame) {
       // Saved calibration still needs a fresh player lock for this camera session.
-      if (!detection.playerLocked && profile) detector.lockCurrentPlayer();
+      if (!detection.playerLocked && (controlMode === 'seated' || profile)) detector.lockCurrentPlayer();
       handlePose(detection.frame);
     } else {
       poseConfidence = 0;
@@ -156,7 +165,7 @@ function loop(now: number): void {
       inferenceFps,
       poseConfidence,
       detectedAction: currentAction,
-      calibrated: Boolean(profile),
+      calibrated: controlMode === 'seated' ? seatedCalibrated : Boolean(profile),
     });
     lastTelemetryAt = now;
   }
@@ -165,7 +174,7 @@ function loop(now: number): void {
 
 function handlePose(frame: PoseFrame): void {
   lastPoseAt = frame.timestamp;
-  const framing = assessPoseFraming(frame);
+  const framing = controlMode === 'seated' ? assessUpperBodyFraming(frame) : assessPoseFraming(frame);
   if (!isCalibrating) updateTrackingStatus(framing.status, framing.message);
   updateRecalibrationPose(frame);
 
@@ -206,6 +215,13 @@ function handlePose(frame: PoseFrame): void {
     lastPointerAt = frame.timestamp;
   }
 
+  if (controlMode === 'seated') {
+    poseConfidence = Math.max(handData.left?.confidence ?? 0, handData.right?.confidence ?? 0);
+    setText('pose-confidence', `${Math.round(poseConfidence * 100)}%`);
+    updateSeatedCalibration(frame);
+    return;
+  }
+
   if (isCalibrating) {
     const result = calibrator.add(frame);
     progress.style.width = `${Math.round(result.progress * 100)}%`;
@@ -237,25 +253,67 @@ function handlePose(frame: PoseFrame): void {
 function startCalibration(reselectPlayer: boolean): void {
   if (!detector || !isCameraRunning) return;
   if (reselectPlayer && !detector.lockCurrentPlayer()) {
-    showTrackingAlert('Player lost — stand alone inside the body guide', 'player-lost');
-    setText('calibration-message', 'No full body found. Stand inside the guide and try again.');
+    const message = controlMode === 'seated'
+      ? 'Hands lost — sit facing the camera with both hands visible'
+      : 'Player lost — stand alone inside the body guide';
+    showTrackingAlert(message, 'player-lost');
+    setText('calibration-message', message);
     return;
   }
 
-  calibrator.reset();
-  gestureEngine?.reset();
+  if (controlMode === 'seated') {
+    seatedCalibrator.reset();
+  } else {
+    calibrator.reset();
+    gestureEngine?.reset();
+  }
   recalibrationPoseStartedAt = 0;
   isCalibrating = true;
   calibrateButton.disabled = true;
   progress.style.width = '0%';
   setText('calibration-state', 'Calibrating');
-  setText('calibration-message', 'Selected player locked. Stand naturally inside the guide.');
+  setText('calibration-message', controlMode === 'seated' ? 'Selected player locked. Keep both hands visible and hold still.' : 'Selected player locked. Stand naturally inside the guide.');
+  bodyGuide.dataset.mode = controlMode;
   bodyGuide.hidden = false;
   updateGuide('hold-still');
 }
 
+function updateSeatedCalibration(frame: PoseFrame): void {
+  if (!isCalibrating) return;
+  const result = seatedCalibrator.add(frame);
+  progress.style.width = `${Math.round(result.progress * 100)}%`;
+  setText('calibration-message', result.message);
+  updateGuide(result.status);
+  if (!result.ready) return;
+  seatedCalibrated = true;
+  localStorage.setItem(SEATED_CALIBRATION_KEY, 'true');
+  isCalibrating = false;
+  calibrateButton.disabled = false;
+  setText('calibration-state', 'Ready');
+  bodyGuide.hidden = true;
+  showTrackingAlert('Seated tracking ready — hands are free to move', 'ready', 1800);
+}
+
+function setControlMode(mode: ControlMode): void {
+  if (controlMode === mode && trackingMode.textContent) return;
+  controlMode = mode;
+  detector?.setTrackingMode(mode);
+  isCalibrating = false;
+  seatedCalibrator.reset();
+  calibrator.reset();
+  gestureEngine?.reset();
+  bodyGuide.dataset.mode = mode;
+  bodyGuide.hidden = true;
+  trackingMode.textContent = mode === 'seated' ? 'Seated upper-body' : 'Full body';
+  setText('gesture-state', mode === 'seated' ? 'hands ready' : 'neutral');
+  setText('calibration-state', mode === 'seated' ? (seatedCalibrated ? 'Saved' : 'Needed') : (profile ? 'Saved' : 'Needed'));
+  setText('calibration-message', mode === 'seated'
+    ? 'Sit facing the camera with both hands visible, then calibrate.'
+    : 'Start the camera, then calibrate.');
+}
+
 function updateRecalibrationPose(frame: PoseFrame): void {
-  if (!profile || isCalibrating) {
+  if (controlMode === 'seated' || !profile || isCalibrating) {
     recalibrationPoseStartedAt = 0;
     return;
   }
@@ -278,16 +336,21 @@ function updateRecalibrationPose(frame: PoseFrame): void {
 
 function handleMissingPose(now: number, playerLocked: boolean): void {
   if (isCalibrating) {
-    calibrator.reset();
+    if (controlMode === 'seated') seatedCalibrator.reset();
+    else calibrator.reset();
     progress.style.width = '0%';
     updateGuide('player-lost');
-    setText('calibration-message', 'Player lost — return your full body to the guide');
+    setText('calibration-message', controlMode === 'seated' ? 'Hands lost — return both hands to the camera view' : 'Player lost — return your full body to the guide');
   }
   if (now - lastPoseAt > 250) {
     showTrackingAlert(
       playerLocked
-        ? 'Player lost — tracking remains locked to you'
-        : 'Player lost — stand alone inside the guide',
+        ? controlMode === 'seated'
+          ? 'Hands lost - tracking remains locked to you'
+          : 'Player lost - tracking remains locked to you'
+        : controlMode === 'seated'
+          ? 'Hands lost - keep both hands visible'
+          : 'Player lost - stand alone inside the guide',
       'player-lost',
     );
   }
@@ -348,6 +411,10 @@ function markInference(now: number): void {
     inferenceWindowStarted = now;
     setText('inference-fps', `${inferenceFps.toFixed(0)} FPS`);
   }
+}
+
+function loadSeatedCalibration(): boolean {
+  return localStorage.getItem(SEATED_CALIBRATION_KEY) === 'true';
 }
 
 function loadCalibration(): CalibrationProfile | null {

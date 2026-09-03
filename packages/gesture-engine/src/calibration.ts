@@ -1,5 +1,5 @@
 import { extractPoseFeatures } from './features.js';
-import { mean, standardDeviation } from './math.js';
+import { distance, mean, standardDeviation } from './math.js';
 import type { CalibrationProfile, PoseFrame } from './types.js';
 
 export interface CalibrationProgress {
@@ -112,5 +112,58 @@ export class StandingCalibrator {
       status: 'ready',
       profile,
     };
+  }
+}
+
+const UPPER_BODY_LANDMARKS = [11, 12, 15, 16] as const;
+
+/** Framing check for seated play: shoulders and both wrists stay in view. */
+export function assessUpperBodyFraming(frame: PoseFrame, minimumConfidence = 0.5): PoseFraming {
+  const points = UPPER_BODY_LANDMARKS.map((index) => frame.landmarks[index]);
+  if (points.some((point) => !point) || mean(points.map((point) => point?.visibility ?? 0)) < minimumConfidence) {
+    return { status: 'player-lost', message: 'Hands lost — keep your shoulders and both hands visible' };
+  }
+  const shoulders = [frame.landmarks[11], frame.landmarks[12]];
+  const wrists = [frame.landmarks[15], frame.landmarks[16]];
+  const shoulderWidth = distance(shoulders[0]!, shoulders[1]!);
+  const nearEdge = wrists.some((point) => point!.x < 0.025 || point!.x > 0.975) || shoulders.some((point) => point!.y < 0.04);
+  if (nearEdge || shoulderWidth > 0.72) {
+    return { status: 'move-farther-back', message: 'Move a little farther back — keep both hands inside the frame' };
+  }
+  if (shoulderWidth < 0.1) {
+    return { status: 'move-closer', message: 'Move a little closer — keep your shoulders and hands clear' };
+  }
+  return { status: 'ready', message: 'Good position — keep both hands visible and hold still' };
+}
+
+/** Lightweight upper-body calibration used by Fruit Ninja and seated arcade modes. */
+export class UpperBodyCalibrator {
+  private startedAt = 0;
+  private sampleCount = 0;
+
+  constructor(
+    private readonly durationMs = 900,
+    private readonly minimumConfidence = 0.5,
+  ) {}
+
+  reset(): void {
+    this.startedAt = 0;
+    this.sampleCount = 0;
+  }
+
+  add(frame: PoseFrame): CalibrationProgress {
+    const framing = assessUpperBodyFraming(frame, this.minimumConfidence);
+    if (framing.status !== 'ready') {
+      this.reset();
+      return { ready: false, progress: 0, message: framing.message, status: framing.status };
+    }
+    if (this.startedAt === 0) this.startedAt = frame.timestamp;
+    this.sampleCount += 1;
+    const elapsed = frame.timestamp - this.startedAt;
+    const progress = Math.min(1, elapsed / this.durationMs);
+    if (elapsed < this.durationMs || this.sampleCount < 10) {
+      return { ready: false, progress, message: framing.message, status: 'ready' };
+    }
+    return { ready: true, progress: 1, message: 'Seated calibration complete — hands are ready', status: 'ready' };
   }
 }

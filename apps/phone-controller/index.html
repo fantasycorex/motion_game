@@ -20,19 +20,24 @@
         <div id="camera-stage" class="camera-stage">
           <video id="camera" playsinline muted></video>
           <canvas id="pose-overlay"></canvas>
-          <div id="body-guide" class="body-guide" data-status="hold-still" hidden aria-hidden="true">
-            <svg viewBox="0 0 120 240" role="presentation">
+          <div id="body-guide" class="body-guide" data-status="hold-still" data-mode="full-body" hidden aria-hidden="true">
+            <svg class="full-body-guide" viewBox="0 0 120 240" role="presentation">
               <circle cx="60" cy="25" r="17"></circle>
               <path d="M60 45 L60 125 M22 78 L60 58 L98 78 M60 125 L33 207 M60 125 L87 207"></path>
             </svg>
-            <span>Fit head and feet inside</span>
+            <svg class="seated-body-guide" viewBox="0 0 180 160" role="presentation">
+              <circle cx="90" cy="30" r="19"></circle>
+              <path d="M90 51 L90 112 M45 78 L90 61 L135 78 M45 78 L22 108 M135 78 L158 108 M90 112 L61 143 M90 112 L119 143"></path>
+            </svg>
+            <span class="full-body-guide-label">Fit head and feet inside</span>
+            <span class="seated-body-guide-label">Keep shoulders and both hands inside</span>
           </div>
           <div id="tracking-alert" class="tracking-alert" hidden role="status" aria-live="polite">
             <strong id="tracking-alert-text"></strong>
           </div>
           <div id="camera-placeholder" class="camera-placeholder">
             <strong>Camera is off</strong>
-            <span>Place the phone vertically with your full body visible.</span>
+            <span>Place the phone so your head, shoulders, and hands stay visible.</span>
           </div>
           <div class="action-indicator">
             <span>Detected</span>
@@ -63,13 +68,16 @@
         <div><span>Confidence</span><strong id="pose-confidence">0%</strong></div>
         <div><span>Latency</span><strong id="network-latency">—</strong></div>
         <div><span>Calibration</span><strong id="calibration-state">Needed</strong></div>
+        <div><span>Tracking mode</span><strong id="tracking-mode">Full body</strong></div>
         <div><span>Gesture state</span><strong id="gesture-state">neutral</strong></div>
       </section>
 
       <details class="help-card">
         <summary>Setup and movement tips</summary>
         <ul>
-          <li>Keep your entire body, including ankles, visible.</li>
+          <li>Full Body Mode: keep your entire body, including ankles, visible.</li>
+          <li>Seated Mode: sit facing the camera and keep both shoulders and hands visible; only your upper body is needed.</li>
+          <li>Seated Runner: swipe your right hand left or right to change lanes; swipe upward to jump.</li>
           <li>Children around 90 cm tall can calibrate; move phone closer until they fill the guide.</li>
           <li>Use even lighting and avoid backlighting.</li>
           <li>Return to center after leaning before changing lanes again.</li>
