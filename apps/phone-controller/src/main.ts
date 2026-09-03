@@ -13,6 +13,7 @@ import {
 import type { ActionType, ControlMode } from '@motion-game/shared-types';
 import { CameraController } from './camera/camera-controller.js';
 import { PhoneNetwork } from './network/phone-network.js';
+import { BackgroundTicker, SilentAudioKeepAlive, WakeLockManager } from './camera/background-runner.js';
 import type { BrowserPoseDetector } from './pose/pose-detector.js';
 import type { PoseRenderer } from './pose/pose-renderer.js';
 import { requireElement, setText } from './ui/dom.js';
@@ -26,6 +27,7 @@ const video = requireElement<HTMLVideoElement>('camera');
 const canvas = requireElement<HTMLCanvasElement>('pose-overlay');
 const cameraButton = requireElement<HTMLButtonElement>('camera-button');
 const calibrateButton = requireElement<HTMLButtonElement>('calibrate-button');
+const pipButton = requireElement<HTMLButtonElement>('pip-button');
 const connectButton = requireElement<HTMLButtonElement>('connect-button');
 const roomInput = requireElement<HTMLInputElement>('room-code');
 const placeholder = requireElement('camera-placeholder');
@@ -40,6 +42,11 @@ const camera = new CameraController(video);
 const calibrator = new StandingCalibrator();
 const seatedCalibrator = new UpperBodyCalibrator();
 const handTracker = new HandTracker();
+const silentAudio = new SilentAudioKeepAlive();
+const wakeLock = new WakeLockManager();
+const ticker = new BackgroundTicker((now, isBackground) => {
+  loop(now, isBackground);
+});
 let detector: BrowserPoseDetector | null = null;
 let renderer: PoseRenderer | null = null;
 let profile = loadCalibration();
@@ -115,12 +122,54 @@ cameraButton.addEventListener('click', async () => {
     setText('calibration-message', 'Camera active. Loading pose tracking…');
     await detector.initialize();
     calibrateButton.disabled = false;
+    if ('pictureInPictureEnabled' in document && document.pictureInPictureEnabled) {
+      pipButton.disabled = false;
+    }
     cameraButton.textContent = 'Camera active';
-    requestAnimationFrame(loop);
+    silentAudio.start();
+    void wakeLock.request();
+    ticker.start();
+    setText('background-status', document.hidden ? 'Active (bg)' : 'Active');
   } catch (error) {
     cameraButton.disabled = false;
     cameraButton.textContent = isCameraRunning ? 'Retry pose model' : 'Retry camera';
     setText('calibration-message', error instanceof Error ? error.message : 'Could not start camera');
+  }
+});
+
+pipButton.addEventListener('click', async () => {
+  try {
+    if (document.pictureInPictureElement) {
+      await document.exitPictureInPicture();
+    } else if (document.pictureInPictureEnabled && video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      await video.requestPictureInPicture();
+    }
+  } catch (error) {
+    console.warn('Picture-in-Picture error:', error);
+  }
+});
+
+video.addEventListener('enterpictureinpicture', () => {
+  pipButton.textContent = 'Close pop-out';
+  pipButton.classList.add('active');
+});
+
+video.addEventListener('leavepictureinpicture', () => {
+  pipButton.textContent = 'Pop-out camera';
+  pipButton.classList.remove('active');
+});
+
+document.addEventListener('visibilitychange', () => {
+  const isHidden = document.hidden;
+  if (isHidden) {
+    document.title = '🟢 Motion Active (Background) — Kawan Ceria';
+    setText('background-status', 'Active (bg)');
+  } else {
+    document.title = 'Kawan Ceria Sofea Controller';
+    setText('background-status', isCameraRunning ? 'Active' : 'Ready');
+    if (isCameraRunning) {
+      void wakeLock.request();
+    }
   }
 });
 
@@ -133,29 +182,39 @@ connectButton.addEventListener('click', () => {
 // Pairing stays independent from camera and MediaPipe startup.
 network.connect(roomInput.value);
 
-function loop(now: number): void {
+function loop(now: number, isBackground = false): void {
   if (!isCameraRunning) return;
   if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     const stats = camera.markFrame(now);
     cameraFps = stats.fps;
-    renderer?.resize(stats.width, stats.height);
-    setText('camera-fps', `${cameraFps.toFixed(0)} FPS`);
+    if (!isBackground) {
+      renderer?.resize(stats.width, stats.height);
+      setText('camera-fps', `${cameraFps.toFixed(0)} FPS`);
+    }
   }
 
   if (detector?.shouldDetect(now) && renderer && video.videoWidth > 0) {
-    const detection = detector.detect(video, now);
-    renderer.draw(detection.raw, detection.selectedIndex);
-    markInference(now);
-    if (detection.frame) {
-      // Saved calibration still needs a fresh player lock for this camera session.
-      if (!detection.playerLocked && (controlMode === 'seated' || profile)) detector.lockCurrentPlayer();
-      handlePose(detection.frame);
-    } else {
-      poseConfidence = 0;
-      setText('pose-confidence', '0%');
-      setText('gesture-state', 'no pose');
-      handleMissingPose(now, detection.playerLocked);
+    try {
+      const detection = detector.detect(video, now);
+      if (!isBackground) {
+        renderer.draw(detection.raw, detection.selectedIndex);
+      }
+      markInference(now);
+      if (detection.frame) {
+        // Saved calibration still needs a fresh player lock for this camera session.
+        if (!detection.playerLocked && (controlMode === 'seated' || profile)) detector.lockCurrentPlayer();
+        handlePose(detection.frame, isBackground);
+      } else {
+        poseConfidence = 0;
+        if (!isBackground) {
+          setText('pose-confidence', '0%');
+          setText('gesture-state', 'no pose');
+        }
+        handleMissingPose(now, detection.playerLocked);
+      }
+    } catch (err) {
+      console.warn('Pose detection skipped in loop:', err);
     }
   }
 
@@ -169,13 +228,12 @@ function loop(now: number): void {
     });
     lastTelemetryAt = now;
   }
-  requestAnimationFrame(loop);
 }
 
-function handlePose(frame: PoseFrame): void {
+function handlePose(frame: PoseFrame, isBackground = false): void {
   lastPoseAt = frame.timestamp;
   const framing = controlMode === 'seated' ? assessUpperBodyFraming(frame) : assessPoseFraming(frame);
-  if (!isCalibrating) updateTrackingStatus(framing.status, framing.message);
+  if (!isCalibrating && !isBackground) updateTrackingStatus(framing.status, framing.message);
   updateRecalibrationPose(frame);
 
   const handData = handTracker.process(frame);
@@ -217,7 +275,7 @@ function handlePose(frame: PoseFrame): void {
 
   if (controlMode === 'seated') {
     poseConfidence = Math.max(handData.left?.confidence ?? 0, handData.right?.confidence ?? 0);
-    setText('pose-confidence', `${Math.round(poseConfidence * 100)}%`);
+    if (!isBackground) setText('pose-confidence', `${Math.round(poseConfidence * 100)}%`);
     updateSeatedCalibration(frame);
     return;
   }
@@ -242,10 +300,12 @@ function handlePose(frame: PoseFrame): void {
   if (!gestureEngine || isCalibrating) return;
   const result = gestureEngine.update(frame);
   poseConfidence = result.snapshot.confidence;
-  setText('pose-confidence', `${Math.round(poseConfidence * 100)}%`);
-  setText('gesture-state', result.snapshot.state);
+  if (!isBackground) {
+    setText('pose-confidence', `${Math.round(poseConfidence * 100)}%`);
+    setText('gesture-state', result.snapshot.state);
+  }
   for (const event of result.events) {
-    showAction(event.type);
+    if (!isBackground) showAction(event.type);
     network.sendAction(event.type, event.confidence);
   }
 }
@@ -409,7 +469,9 @@ function markInference(now: number): void {
     inferenceFps = (inferenceFrames * 1000) / elapsed;
     inferenceFrames = 0;
     inferenceWindowStarted = now;
-    setText('inference-fps', `${inferenceFps.toFixed(0)} FPS`);
+    if (!document.hidden) {
+      setText('inference-fps', `${inferenceFps.toFixed(0)} FPS`);
+    }
   }
 }
 
