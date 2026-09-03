@@ -8,9 +8,9 @@ import { SeatedRunnerHandControls } from './input/seated-runner-controls.js';
 import { GameNetwork } from './network/game-network.js';
 import { Hud } from './ui/hud.js';
 import { DevToolsUi } from './ui/dev-tools.js';
-import { CameraPreview } from './ui/camera-preview.js';
 import { globalDevSettings } from './game/dev-settings.js';
 import { MotionCursor } from './ui/motion-cursor.js';
+import { LocalMotionController } from './input/local-motion-controller.js';
 import './styles.css';
 
 function requiredElement<T extends HTMLElement>(id: string): T {
@@ -43,16 +43,16 @@ const mainMenuButton = requiredElement<HTMLButtonElement>('main-menu-button');
 const countdownScreen = requiredElement<HTMLElement>('countdown-screen');
 const countdownValue = requiredElement<HTMLElement>('countdown-value');
 const petButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.pet-option'));
+const inGameModeToggle = requiredElement<HTMLButtonElement>('in-game-mode-toggle');
 
 const audio = new GameAudio();
 const hud = new Hud();
 const devToolsUi = new DevToolsUi();
 devToolsUi.init();
-const cameraPreview = new CameraPreview();
-cameraPreview.init();
 
+const SAVED_CONTROL_MODE_KEY = 'motion-game-preferred-control-mode';
 let activeGameMode: 'runner' | 'fruit-ninja' | 'boxing' = 'runner';
-let activeControlMode: ControlMode = 'full-body';
+let activeControlMode: ControlMode = (localStorage.getItem(SAVED_CONTROL_MODE_KEY) as ControlMode) || 'seated';
 let activeGame: GameMode | undefined;
 let runnerGame: MotionGame | undefined;
 let gameLoading = false;
@@ -74,18 +74,43 @@ startSetupSlot.append(controllerConnect, controllerUrl, mainHud);
 audio.start();
 hud.bindAudioToggle(() => audio.toggleMuted(), audio.muted);
 
-const network = new GameNetwork({
-  onConnection: (connected) => hud.setRelayConnected(connected),
-  onRoomState: (state) => {
-    hud.setRoomState(state);
-    cameraPreview.setPhoneConnected(state.phoneConnected);
-  },
+let activeInputSource: 'laptop' | 'phone' = 'laptop';
+const fullscreenButton = requiredElement<HTMLButtonElement>('fullscreen-button');
+const sourceLaptopBtn = requiredElement<HTMLButtonElement>('source-laptop-btn');
+const sourcePhoneBtn = requiredElement<HTMLButtonElement>('source-phone-btn');
+const startLocalWebcamBtn = requiredElement<HTMLButtonElement>('start-local-webcam-btn');
+const remotePhoneSection = requiredElement<HTMLElement>('remote-phone-section');
+const localWebcamControls = requiredElement<HTMLElement>('local-webcam-controls');
+
+function toggleFullscreen(): void {
+  if (!document.fullscreenElement) {
+    void document.documentElement.requestFullscreen().catch(() => {});
+  } else {
+    void document.exitFullscreen().catch(() => {});
+  }
+}
+
+fullscreenButton.addEventListener('click', toggleFullscreen);
+window.addEventListener('keydown', (e) => {
+  if ((e.key === 'f' || e.key === 'F') && !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) {
+    e.preventDefault();
+    toggleFullscreen();
+  }
+});
+document.addEventListener('fullscreenchange', () => {
+  fullscreenButton.textContent = document.fullscreenElement ? '🗗' : '⛶';
+  fullscreenButton.title = document.fullscreenElement ? 'Exit Fullscreen (F)' : 'Toggle Fullscreen (F)';
+});
+
+const localController = new LocalMotionController({
   onAction: (event) => {
+    if (activeInputSource !== 'laptop') return;
     runnerGame?.applyAction(event.type);
     activeGame?.applyAction?.(event.type);
     hud.setAction(event.type);
   },
   onHandData: (data: HandLandmarkData) => {
+    if (activeInputSource !== 'laptop') return;
     activeGame?.applyHandData?.(data);
     if (activeGameMode === 'runner' && activeControlMode === 'seated' && runnerGame) {
       seatedRunnerControls.update(data, (action) => {
@@ -94,10 +119,102 @@ const network = new GameNetwork({
       });
     }
   },
-  onTelemetry: (telemetry) => hud.setTelemetry(telemetry),
-  onPointer: (pointer) => motionCursor.update(pointer),
-  onLatency: (latency) => hud.setLatency(latency),
-  onError: (message) => hud.setError(message),
+  onPointer: (pointer) => {
+    if (activeInputSource !== 'laptop') return;
+    motionCursor.update(pointer);
+  },
+  onTelemetry: (telemetry) => {
+    if (activeInputSource !== 'laptop') return;
+    hud.setTelemetry(telemetry);
+    const fpsBadge = document.getElementById('local-cam-fps');
+    if (fpsBadge) fpsBadge.textContent = `${Math.round(telemetry.inferenceFps)} FPS`;
+  },
+  onStatusChange: (status) => {
+    startLocalWebcamBtn.classList.toggle('running', status.running);
+    startLocalWebcamBtn.textContent = status.running ? 'Stop Laptop Camera' : 'Start Laptop Camera';
+    const statusEl = document.getElementById('connection-status');
+    if (statusEl && activeInputSource === 'laptop') {
+      statusEl.textContent = status.running ? 'Webcam active' : 'Webcam stopped';
+      statusEl.className = `status ${status.running ? 'online' : 'offline'}`;
+    }
+  },
+});
+
+sourceLaptopBtn.addEventListener('click', () => setInputSource('laptop'));
+sourcePhoneBtn.addEventListener('click', () => setInputSource('phone'));
+
+function setInputSource(source: 'laptop' | 'phone'): void {
+  activeInputSource = source;
+  sourceLaptopBtn.classList.toggle('active', source === 'laptop');
+  sourcePhoneBtn.classList.toggle('active', source === 'phone');
+  localWebcamControls.style.display = source === 'laptop' ? 'flex' : 'none';
+  remotePhoneSection.style.display = source === 'phone' ? 'block' : 'none';
+  controllerConnect.style.display = source === 'phone' ? 'block' : 'none';
+  controllerUrl.style.display = source === 'phone' ? 'block' : 'none';
+
+  const statusEl = document.getElementById('connection-status');
+  if (source === 'laptop') {
+    hud.setLatency(0);
+    if (statusEl) {
+      statusEl.textContent = 'Webcam mode';
+      statusEl.className = 'status waiting';
+    }
+  } else {
+    localController.stop();
+  }
+}
+
+setInputSource('laptop');
+
+startLocalWebcamBtn.addEventListener('click', async () => {
+  if (startLocalWebcamBtn.classList.contains('running')) {
+    localController.stop();
+  } else {
+    try {
+      await localController.start();
+    } catch (err) {
+      console.error('Could not start laptop webcam:', err);
+    }
+  }
+});
+
+const network = new GameNetwork({
+  onConnection: (connected) => {
+    if (activeInputSource === 'phone') hud.setRelayConnected(connected);
+  },
+  onRoomState: (state) => {
+    if (activeInputSource === 'phone') hud.setRoomState(state);
+  },
+  onAction: (event) => {
+    if (activeInputSource !== 'phone') return;
+    runnerGame?.applyAction(event.type);
+    activeGame?.applyAction?.(event.type);
+    hud.setAction(event.type);
+  },
+  onHandData: (data: HandLandmarkData) => {
+    if (activeInputSource !== 'phone') return;
+    activeGame?.applyHandData?.(data);
+    if (activeGameMode === 'runner' && activeControlMode === 'seated' && runnerGame) {
+      seatedRunnerControls.update(data, (action) => {
+        runnerGame?.applyAction(action);
+        hud.setAction(action);
+      });
+    }
+  },
+  onTelemetry: (telemetry) => {
+    if (activeInputSource !== 'phone') return;
+    hud.setTelemetry(telemetry);
+  },
+  onPointer: (pointer) => {
+    if (activeInputSource !== 'phone') return;
+    motionCursor.update(pointer);
+  },
+  onLatency: (latency) => {
+    if (activeInputSource === 'phone') hud.setLatency(latency);
+  },
+  onError: (message) => {
+    if (activeInputSource === 'phone') hud.setError(message);
+  },
 });
 
 connectButton.addEventListener('click', () => network.connect(roomInput.value));
@@ -110,11 +227,23 @@ selectSeatedBtn.addEventListener('click', () => setControlMode('seated'));
 
 function setControlMode(mode: ControlMode): void {
   activeControlMode = mode;
+  localStorage.setItem(SAVED_CONTROL_MODE_KEY, mode);
   seatedRunnerControls.reset();
   selectFullBodyBtn.classList.toggle('active', mode === 'full-body');
   selectSeatedBtn.classList.toggle('active', mode === 'seated');
   network.setControlMode(mode);
+  localController.setControlMode(mode);
+  hud.setControlMode(mode);
+  inGameModeToggle.textContent = mode === 'seated' ? '🪑 Seated' : '🧍 Standing';
+  inGameModeToggle.title = `Currently ${mode === 'seated' ? 'Seated' : 'Standing'}. Click to toggle.`;
 }
+
+inGameModeToggle.addEventListener('click', () => {
+  setControlMode(activeControlMode === 'seated' ? 'full-body' : 'seated');
+});
+
+// Initialize to persisted or default seated mode
+setControlMode(activeControlMode);
 
 // Mini-Game Selection Handler
 selectRunnerBtn.addEventListener('click', () => {
@@ -219,6 +348,7 @@ async function startRunnerGame(
     activeGame = createdGame;
     turboWasActive = false;
     bigWarningWasActive = false;
+    mainHud.classList.add('is-collapsed');
     document.body.append(mainHud);
     document.body.classList.remove('game-not-started');
     startScreen.classList.add('is-hidden');
@@ -226,6 +356,9 @@ async function startRunnerGame(
     motionCursor.setGameplayActive(false);
     touchControls.setEnabled(true);
     seatedRunnerControls.reset();
+    if (activeInputSource === 'laptop') {
+      void localController.start().catch((err) => console.warn('Could not auto-start laptop webcam:', err));
+    }
     // Reset developer settings to default for new game session
     globalDevSettings.reset();
     createdGame.start();
@@ -268,6 +401,9 @@ async function startFruitNinja(): Promise<void> {
     motionCursor.setGameplayActive(false);
     touchControls.setEnabled(false);
     seatedRunnerControls.reset();
+    if (activeInputSource === 'laptop') {
+      void localController.start().catch((err) => console.warn('Could not auto-start laptop webcam:', err));
+    }
     ninjaGame.beginGame();
     gameLoading = false;
   } catch (error) {
@@ -293,6 +429,9 @@ async function startBoxingGame(): Promise<void> {
     motionCursor.setGameplayActive(false);
     touchControls.setEnabled(false);
     seatedRunnerControls.reset();
+    if (activeInputSource === 'laptop') {
+      void localController.start().catch((err) => console.warn('Could not auto-start laptop webcam:', err));
+    }
     boxingGame.beginGame();
     gameLoading = false;
   } catch (error) {
@@ -327,6 +466,7 @@ function restartCountdownAnimation(): void {
 }
 
 function bindGameEvents(createdGame: MotionGame): void {
+  createdGame.onGameFps = (fps) => hud.setGameFps(fps);
   createdGame.onPlayerState = (state) => hud.setPlayerState(state);
   createdGame.onCollect = (event) => {
     hud.setCollection(event.type, event.points, event.score);
@@ -439,3 +579,20 @@ async function loadControllerUrls(): Promise<void> {
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
+
+let gameFpsFrames = 0;
+let gameFpsLastTime = performance.now();
+function trackGameLoopFps(): void {
+  gameFpsFrames++;
+  const now = performance.now();
+  const elapsed = now - gameFpsLastTime;
+  if (elapsed >= 500) {
+    const fps = Math.round((gameFpsFrames * 1000) / elapsed);
+    gameFpsFrames = 0;
+    gameFpsLastTime = now;
+    hud.setGameFps(fps);
+  }
+  requestAnimationFrame(trackGameLoopFps);
+}
+requestAnimationFrame(trackGameLoopFps);
+

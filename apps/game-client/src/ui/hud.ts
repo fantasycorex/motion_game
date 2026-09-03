@@ -84,17 +84,26 @@ export class Hud {
     element('network-latency').textContent = `${Math.round(latency)} ms`;
   }
 
+  private currentControlMode: 'full-body' | 'seated' = 'seated';
+
+  setControlMode(mode: 'full-body' | 'seated'): void {
+    this.currentControlMode = mode;
+  }
+
   setAction(action: ActionType): void {
-    const formatted =
-      action === 'LANE_LEFT_FAST'
-        ? 'LEAN LEFT FAST ⚡'
-        : action === 'LANE_RIGHT_FAST'
-          ? 'LEAN RIGHT FAST ⚡'
-          : action === 'LANE_LEFT'
-            ? 'LEAN LEFT'
-            : action === 'LANE_RIGHT'
-              ? 'LEAN RIGHT'
-              : action.replaceAll('_', ' ');
+    let formatted = action.replaceAll('_', ' ');
+    if (this.currentControlMode === 'seated') {
+      if (action === 'LANE_LEFT' || action === 'LANE_LEFT_FAST') formatted = 'SWIPE LEFT 👈';
+      else if (action === 'LANE_RIGHT' || action === 'LANE_RIGHT_FAST') formatted = 'SWIPE RIGHT 👉';
+      else if (action === 'JUMP') formatted = 'HAND UP / JUMP ⬆';
+      else if (action === 'CROUCH_START') formatted = 'HAND DOWN / CROUCH ⬇';
+      else if (action === 'CROUCH_END') formatted = 'READY';
+    } else {
+      if (action === 'LANE_LEFT_FAST') formatted = 'LEAN LEFT FAST ⚡';
+      else if (action === 'LANE_RIGHT_FAST') formatted = 'LEAN RIGHT FAST ⚡';
+      else if (action === 'LANE_LEFT') formatted = 'LEAN LEFT 👈';
+      else if (action === 'LANE_RIGHT') formatted = 'LEAN RIGHT 👉';
+    }
     element('detected-action').textContent = formatted;
   }
 
@@ -110,9 +119,15 @@ export class Hud {
     element('player-state').textContent = state;
   }
 
+  setGameFps(fps: number): void {
+    const el = document.getElementById('game-fps');
+    if (el) el.textContent = `${fps} FPS`;
+  }
+
   setCollection(type: CollectibleType, points: number, score: number): void {
     element('score').textContent = String(score);
-    element('last-pickup').textContent = `${type.toUpperCase()} +${points}`;
+    const lastPickup = document.getElementById('last-pickup');
+    if (lastPickup) lastPickup.textContent = `${type.toUpperCase()} +${points}`;
     if (type === 'cake') return;
     const counterType = type === 'star' ? 'star' : 'coin';
     this.collectionCounts[counterType] += type === 'multi-coin' ? points : 1;
@@ -135,7 +150,8 @@ export class Hud {
     element('score').textContent = '0';
     element('distance').textContent = '0 m';
     element('session-time').textContent = '00:00';
-    element('last-pickup').textContent = '—';
+    const lastPickup = document.getElementById('last-pickup');
+    if (lastPickup) lastPickup.textContent = '—';
     element('player-state').textContent = 'standing · lane 2';
     this.displayedTurboTenths = -1;
     this.displayedSlowdownTenths = -1;

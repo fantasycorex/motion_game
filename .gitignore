@@ -9,3 +9,5 @@ coverage/
 .motion-game-launcher.json
 .npm-cache/
 scratch/
+videos/
+*.mp4

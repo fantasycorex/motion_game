@@ -40,20 +40,21 @@ export class BackgroundTicker {
       const workerUrl = URL.createObjectURL(workerBlob);
       this.worker = new Worker(workerUrl);
       this.worker.onmessage = () => {
+        if (!this.isRunning) return;
         const now = performance.now();
         // If document is hidden, rAF is paused by the browser, so worker drives 100% of ticks.
-        // If visible, worker serves as fallback if rAF has lagged > 32ms.
-        if (document.hidden || now - this.lastTickAt >= 32) {
-          this.step(now, document.hidden);
+        if (document.hidden) {
+          this.step(now, true);
         }
       };
       this.worker.postMessage('start');
     } catch (error) {
       console.warn('Web Worker ticker unavailable, falling back to interval ticker:', error);
       setInterval(() => {
+        if (!this.isRunning) return;
         const now = performance.now();
-        if (document.hidden || now - this.lastTickAt >= 32) {
-          this.step(now, document.hidden);
+        if (document.hidden) {
+          this.step(now, true);
         }
       }, 1000 / this.targetFps);
     }
@@ -70,8 +71,7 @@ export class BackgroundTicker {
   }
 
   private step(now: number, isBackground: boolean): void {
-    // Avoid double execution if rAF and worker arrive concurrently
-    if (now - this.lastTickAt < 12) return;
+    if (now - this.lastTickAt < 16) return;
     this.lastTickAt = now;
     this.onTick(now, isBackground);
   }

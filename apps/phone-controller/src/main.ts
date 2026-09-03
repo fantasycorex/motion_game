@@ -105,6 +105,8 @@ const network = new PhoneNetwork({
 });
 
 cameraButton.addEventListener('click', async () => {
+  silentAudio.start();
+  void wakeLock.request();
   cameraButton.disabled = true;
   cameraButton.textContent = 'Starting camera…';
   try {
@@ -126,8 +128,6 @@ cameraButton.addEventListener('click', async () => {
       pipButton.disabled = false;
     }
     cameraButton.textContent = 'Camera active';
-    silentAudio.start();
-    void wakeLock.request();
     ticker.start();
     setText('background-status', document.hidden ? 'Active (bg)' : 'Active');
   } catch (error) {
@@ -194,7 +194,12 @@ function loop(now: number, isBackground = false): void {
     }
   }
 
-  if (detector?.shouldDetect(now) && renderer && video.videoWidth > 0) {
+  if (
+    detector?.shouldDetect(now) &&
+    renderer &&
+    video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+    video.videoWidth > 0
+  ) {
     try {
       const detection = detector.detect(video, now);
       if (!isBackground) {

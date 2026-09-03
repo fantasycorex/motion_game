@@ -10,6 +10,8 @@
   ],
   "scripts": {
     "dev": "concurrently -k -n server,game,phone -c yellow,cyan,magenta \"npm:dev -w @motion-game/server\" \"npm:dev -w @motion-game/game-client\" \"npm:dev -w @motion-game/phone-controller\"",
+    "dev:desktop": "concurrently -k -n server,game,phone,desktop -c yellow,cyan,magenta,green \"npm:dev -w @motion-game/server\" \"npm:dev -w @motion-game/game-client\" \"npm:dev -w @motion-game/phone-controller\" \"npm:dev -w @motion-game/desktop\"",
+    "desktop": "npm run start -w @motion-game/desktop",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",

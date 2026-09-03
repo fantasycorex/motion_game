@@ -55,7 +55,7 @@ export class HandTracker {
     saveState: (state: TrackedState | undefined) => void,
   ): HandPoint | null {
     const lm = frame.landmarks[index];
-    if (!lm || lm.visibility < 0.45) {
+    if (!lm || (lm.visibility ?? 0) < 0.20) {
       saveState(undefined);
       return null;
     }
@@ -66,7 +66,6 @@ export class HandTracker {
     const now = frame.timestamp;
 
     // Range Expansion: Map camera hand range [0.22, 0.78] to full screen [0, 1]
-    // Makes hand swings easily cover the entire page from end to end
     const scaledX = Math.max(0, Math.min(1, (rawX - 0.22) / 0.56));
     const scaledY = Math.max(0, Math.min(1, (rawY - 0.22) / 0.56));
 

@@ -29,7 +29,7 @@ export class BrowserPoseDetector {
       this.landmarker = await PoseLandmarker.createFromOptions(vision, {
         baseOptions: { ...baseOptions, delegate: 'GPU' },
         runningMode: 'VIDEO',
-        numPoses: 3,
+        numPoses: 1,
         minPoseDetectionConfidence: 0.55,
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.55,
@@ -39,7 +39,7 @@ export class BrowserPoseDetector {
       this.landmarker = await PoseLandmarker.createFromOptions(vision, {
         baseOptions: { ...baseOptions, delegate: 'CPU' },
         runningMode: 'VIDEO',
-        numPoses: 3,
+        numPoses: 1,
         minPoseDetectionConfidence: 0.55,
         minPosePresenceConfidence: 0.55,
         minTrackingConfidence: 0.55,

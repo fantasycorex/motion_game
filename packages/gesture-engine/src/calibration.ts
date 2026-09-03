@@ -115,25 +115,25 @@ export class StandingCalibrator {
   }
 }
 
-const UPPER_BODY_LANDMARKS = [11, 12, 15, 16] as const;
-
-/** Framing check for seated play: shoulders and both wrists stay in view. */
-export function assessUpperBodyFraming(frame: PoseFrame, minimumConfidence = 0.5): PoseFraming {
-  const points = UPPER_BODY_LANDMARKS.map((index) => frame.landmarks[index]);
-  if (points.some((point) => !point) || mean(points.map((point) => point?.visibility ?? 0)) < minimumConfidence) {
-    return { status: 'player-lost', message: 'Hands lost — keep your shoulders and both hands visible' };
+/** Framing check for seated play: shoulders and hands in view. */
+export function assessUpperBodyFraming(frame: PoseFrame, minimumConfidence = 0.25): PoseFraming {
+  const leftShoulder = frame.landmarks[11];
+  const rightShoulder = frame.landmarks[12];
+  if (!leftShoulder || !rightShoulder) {
+    return { status: 'player-lost', message: 'Keep your upper body visible in the webcam' };
   }
-  const shoulders = [frame.landmarks[11], frame.landmarks[12]];
-  const wrists = [frame.landmarks[15], frame.landmarks[16]];
-  const shoulderWidth = distance(shoulders[0]!, shoulders[1]!);
-  const nearEdge = wrists.some((point) => point!.x < 0.025 || point!.x > 0.975) || shoulders.some((point) => point!.y < 0.04);
-  if (nearEdge || shoulderWidth > 0.72) {
-    return { status: 'move-farther-back', message: 'Move a little farther back — keep both hands inside the frame' };
+  const avgConfidence = ((leftShoulder.visibility ?? 0) + (rightShoulder.visibility ?? 0)) / 2;
+  if (avgConfidence < minimumConfidence) {
+    return { status: 'player-lost', message: 'Keep your upper body visible in the webcam' };
   }
-  if (shoulderWidth < 0.1) {
-    return { status: 'move-closer', message: 'Move a little closer — keep your shoulders and hands clear' };
+  const shoulderWidth = distance(leftShoulder, rightShoulder);
+  if (shoulderWidth > 0.85) {
+    return { status: 'move-farther-back', message: 'Move a little farther back from your screen' };
   }
-  return { status: 'ready', message: 'Good position — keep both hands visible and hold still' };
+  if (shoulderWidth < 0.08) {
+    return { status: 'move-closer', message: 'Move a little closer to the webcam' };
+  }
+  return { status: 'ready', message: 'Good position — ready for hand gestures' };
 }
 
 /** Lightweight upper-body calibration used by Fruit Ninja and seated arcade modes. */
@@ -142,8 +142,8 @@ export class UpperBodyCalibrator {
   private sampleCount = 0;
 
   constructor(
-    private readonly durationMs = 900,
-    private readonly minimumConfidence = 0.5,
+    private readonly durationMs = 600,
+    private readonly minimumConfidence = 0.25,
   ) {}
 
   reset(): void {

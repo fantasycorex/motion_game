@@ -32,10 +32,10 @@ export class PhoneNetwork {
     this.socket = io(relayUrl ?? '/', {
       autoConnect: false,
       transports: ['websocket', 'polling'],
-      timeout: 8000,
+      timeout: 20000,
       reconnection: true,
-      reconnectionDelay: 750,
-      reconnectionDelayMax: 4000,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
     });
     this.socket.on('connect', () => {
       callbacks.onConnection(true);

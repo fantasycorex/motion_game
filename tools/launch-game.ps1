@@ -117,15 +117,10 @@ function Wait-ForGame {
             throw "The game services stopped while starting. See .motion-game-launcher-error.log."
         }
 
-        try {
-            $response = Invoke-WebRequest -Uri $gameUrl -UseBasicParsing -TimeoutSec 2
-            if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 500) {
-                return
-            }
+        if (Test-TcpPort -Port 5183) {
+            return
         }
-        catch {
-            Start-Sleep -Milliseconds 500
-        }
+        Start-Sleep -Milliseconds 500
     }
 
     throw "The game did not become ready within $TimeoutSeconds seconds. See the launcher logs."

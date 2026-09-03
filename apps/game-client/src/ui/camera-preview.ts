@@ -19,23 +19,10 @@ export class CameraPreview {
   }
 
   async startCamera(): Promise<void> {
-    if (this.isCameraActive) return;
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 360 }, facingMode: 'user' },
-        audio: false,
-      });
-      if (this.video) {
-        this.video.srcObject = this.stream;
-        await this.video.play();
-      }
-      this.isCameraActive = true;
-      this.updateVisibility();
-    } catch (error) {
-      console.warn('Could not access webcam stream for bottom-left preview.', error);
-      this.isCameraActive = false;
-      this.updateVisibility();
-    }
+    // Intentionally disabled: The game client runs on the desktop/TV while motion tracking
+    // runs on the phone controller or in Picture-in-Picture. Calling getUserMedia here causes
+    // fatal dual-capture hardware contention and FPS collapse on laptops with a single webcam.
+    return;
   }
 
   stopCamera(): void {

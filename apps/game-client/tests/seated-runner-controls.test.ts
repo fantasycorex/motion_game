@@ -23,14 +23,18 @@ describe('SeatedRunnerHandControls', () => {
     expect(actions).toEqual([expected]);
   });
 
-  it('ignores left-hand movement and downward swipes', () => {
+  it('supports left-hand movement and downward swipe crouch', () => {
     const controls = new SeatedRunnerHandControls();
     const actions: string[] = [];
     controls.update(frame(0, null, point(0.5, 0.5)), (action) => actions.push(action));
     controls.update(frame(120, null, point(0.2, 0.5, -0.9, 0)), (action) => actions.push(action));
-    controls.update(frame(300, point(0.5, 0.5)), (action) => actions.push(action));
-    controls.update(frame(420, point(0.5, 0.72, 0, 0.9)), (action) => actions.push(action));
-    expect(actions).toEqual([]);
+    expect(actions).toEqual(['LANE_LEFT']);
+
+    const crouchActions: string[] = [];
+    controls.reset();
+    controls.update(frame(300, point(0.5, 0.5)), (action) => crouchActions.push(action));
+    controls.update(frame(420, point(0.5, 0.72, 0, 0.9)), (action) => crouchActions.push(action));
+    expect(crouchActions).toEqual(['CROUCH_START']);
   });
 
   it('requires meaningful speed and distance', () => {

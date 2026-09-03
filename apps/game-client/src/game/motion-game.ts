@@ -193,8 +193,23 @@ export class MotionGame {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
 
+  public onGameFps?: (fps: number) => void;
+  private frameCount = 0;
+  private fpsWindowStart = performance.now();
+
   private readonly animate = (): void => {
     if (this.destroyed) return;
+
+    this.frameCount++;
+    const now = performance.now();
+    const elapsedFps = now - this.fpsWindowStart;
+    if (elapsedFps >= 500) {
+      const fps = Math.round((this.frameCount * 1000) / elapsedFps);
+      this.frameCount = 0;
+      this.fpsWindowStart = now;
+      this.onGameFps?.(fps);
+    }
+
     const delta = Math.min(this.clock.getDelta(), 1 / 20);
     if (this.paused) {
       this.renderer.render(this.scene, this.camera);
